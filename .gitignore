@@ -1,0 +1,5 @@
+# 顶层忽略：前端与后端各自有更细的 .gitignore
+node_modules/
+.next/
+*.log
+.DS_Store
