@@ -1,15 +1,14 @@
 'use client'
 
 /**
- * 独立悬浮音乐播放器（固定左下角，与「回到顶部」按键平行）：
- * - 折叠态：方形黑白悬浮球（黑描边 + 主题底色，与回顶键同规格 40px），中心为歌曲封面
- *   （无封面回退碟片符号；播放中旋转），不用音符符号
+ * 独立悬浮音乐播放器（后台 music_display = standalone / both 时显示）：
+ * - 折叠态：左下角方形黑白悬浮球（黑描边 + 主题底色，无阴影），中心为碟片符号（播放中旋转，不显示歌曲封面）
  * - hover 悬浮球：上方浮现歌曲信息卡（方形封面 + 曲名 · 歌手），移开即收起
  * - 展开态：黑白描边卡片 = 封面 + 曲名·歌手 + 歌词/歌单双标签页（yrc 逐字擦除 / lrc 整行擦除 / 曲目列表）
  *   + 可点击进度条（拖动跳播）+ 控制（上一首/播放/下一首/播放模式）+ 音量（静音 + 滑杆）
  * - 开 / 关带缩放浮入浮出动画（280ms，弹性曲线，左下角为变换原点）
- * 歌词：经后端代理 /api/music/lyric 拉取（有 yrc 强制 yrc，无则回退 lrc）；逐字擦除由 CSS 动画驱动。
- * 播放与全部音乐逻辑在 Go 后端（/api/music/stream/:id），前端只做渲染；Cookie 永不出服务端。
+ * 歌词：经自家后端 /api/music/lyric 拉取（服务端携 Cookie 代理；有 yrc 强制 yrc，无则回退 lrc）；逐字擦除由 CSS 动画驱动。
+ * 音频引擎在 blog-app.tsx（audio 单例），本组件为纯展示 + 控制面。
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Disc3, ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
@@ -269,7 +268,7 @@ export default function StandaloneMusic({
 
   return (
     <>
-      {/* 折叠态：方形悬浮球（中心为歌曲封面，无封面回退碟片符号；hover 上方浮现歌曲信息卡） */}
+      {/* 折叠态：方形悬浮球（碟片符号旋转；hover 上方浮现歌曲信息卡） */}
       <button
         onClick={open ? closePanel : openPanel}
         className={`music-ball ${open ? 'music-ball--open' : ''}`}
@@ -277,22 +276,12 @@ export default function StandaloneMusic({
         aria-expanded={open}
         title={`${track.name} — ${track.artist}`}
       >
-        {track.cover ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={track.cover}
-            alt=""
-            draggable={false}
-            className={`music-ball-cover ${playing && !open ? 'disc-icon--spin' : ''}`}
-          />
-        ) : (
-          <Disc3
-            size={22}
-            strokeWidth={1.5}
-            className={`disc-icon ${playing && !open ? 'disc-icon--spin' : ''}`}
-            aria-hidden
-          />
-        )}
+        <Disc3
+          size={22}
+          strokeWidth={1.5}
+          className={`disc-icon ${playing && !open ? 'disc-icon--spin' : ''}`}
+          aria-hidden
+        />
         {/* hover 信息卡：方形封面 + 曲名 · 歌手（悬浮球上方浮现） */}
         <span className="music-ball-pop" role="presentation">
           {track.cover ? (

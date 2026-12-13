@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * 后台设置页：分组面板化 —— 13 个子分组（账号 / 基础 / 大图 / 首页 / 文章 / 关于 / 404 / 交互 / 趣味 / 音乐 / 照片墙 / 社交 / 页脚）
+ * 后台设置页：分组面板化 —— 10 个子分组（账号 / 基础 / 大图 / 首页 / 文章 / 404 / 交互 / 彩蛋 / 社交 / 页脚）
  * 左侧分组导航（移动端横滚 / 桌面端竖栏），右侧仅渲染当前分组，避免单页过长
  * Hero 轮播管理：图片列表拖拽排序、全部可删、多选上传、URL 添加、预设快加、自动滚动
  * 友链/社交：左名称（文字）右链接的行式编辑器
@@ -15,6 +15,7 @@ import {
   ExternalLink,
   FileQuestion,
   FileText,
+  Gamepad2,
   GripVertical,
   ImagePlus,
   Images,
@@ -27,6 +28,7 @@ import {
   Megaphone,
   MousePointerClick,
   Music,
+  Pencil,
   Plus,
   QrCode,
   RefreshCcw,
@@ -38,8 +40,8 @@ import {
 } from 'lucide-react'
 import NotFoundView from '@/components/blog/not-found-view'
 import { ABOUT_SECTION_ICONS, aboutSectionIcon } from '@/lib/about-icons'
-import { LANG_ICONS, LangIcon, matchLangIcon } from '@/lib/lang-icons'
-import { SOCIAL_PRESETS, SocialIcon } from '@/components/blog/social-icon'
+import { SOCIAL_PRESETS, SocialIcon, BrandIcon } from '@/components/blog/social-icon'
+import { LANG_ICONS, langIconSrc } from '@/lib/lang-icons'
 import { apiFetch, ApiError } from '@/lib/api-client'
 import {
   fetchLoginStatus,
@@ -356,6 +358,9 @@ const SITE_FIELDS = [
   // 彩蛋玩法
   'quotes_enabled',
   'quotes',
+  'egg_konami_enabled',
+  'egg_konami_text',
+  'click_effect_enabled',
   'title_away_text',
   // 社交（social_links 新版结构化；四个旧键仅在保存时清空作迁移）
   'social_links',
@@ -429,7 +434,7 @@ const SECTION_FIELDS: Record<Exclude<SectionKey, 'account'>, readonly (typeof SI
   ],
   notfound: ['notfound_text', 'notfound_code', 'notfound_title', 'notfound_hint', 'notfound_button', 'notfound_logo'],
   features: ['rightclick_enabled', 'backtop_enabled', 'progress_enabled', 'search_placeholder', 'search_hot'],
-  fun: ['quotes_enabled', 'quotes', 'title_away_text'],
+  fun: ['quotes_enabled', 'quotes', 'egg_konami_enabled', 'egg_konami_text', 'click_effect_enabled', 'title_away_text'],
   // 社交保存时同时清空旧版四键（值已迁移进 social_links）
   social: ['social_links', 'social_display', 'social_github', 'social_email', 'social_bilibili', 'social_x'],
   // 音乐：music_tracks 由「导入歌单」接口直接落库，保存条同步提交以防手改 JSON
@@ -461,13 +466,14 @@ function readSite(settings: Record<string, string>): SiteState {
   if (!s.social_display) s.social_display = 'both'
   if (!s.footer_powered_enabled) s.footer_powered_enabled = 'on'
   if (!s.quotes_enabled) s.quotes_enabled = 'on'
+  // Konami 秘技彩蛋与点击墨圈扩散已整体移除（历史键值保留不再消费）
   if (!s.about_enabled) s.about_enabled = 'on'
   if (!s.about_stack_title) s.about_stack_title = '技术栈'
   if (!s.about_timezone) s.about_timezone = 'Asia/Shanghai'
   if (!s.about_timeline_title) s.about_timeline_title = '经历'
   if (!s.comments_enabled) s.comments_enabled = 'on'
   if (!s.music_enabled) s.music_enabled = 'on'
-  if (!s.music_display) s.music_display = 'standalone'
+  if (!s.music_display) s.music_display = 'both'
   return s
 }
 
@@ -487,14 +493,14 @@ export const SECTIONS: {
   { key: 'about', label: '关于页', en: 'ABOUT', icon: Info, count: 11 },
   { key: 'notfound', label: '404 页面', en: 'NOT FOUND', icon: FileQuestion, count: 6 },
   { key: 'features', label: '交互功能', en: 'FEATURES', icon: MousePointerClick, count: 5 },
-  { key: 'fun', label: '趣味互动', en: 'FUN', icon: MessageSquare, count: 3 },
+  { key: 'fun', label: '彩蛋玩法', en: 'PLAYGROUND', icon: Gamepad2, count: 3 },
   { key: 'music', label: '音乐播放', en: 'MUSIC', icon: Music, count: 4 },
   { key: 'photos', label: '照片墙', en: 'PHOTOS', icon: Images, count: 2 },
   { key: 'social', label: '社交链接', en: 'SOCIAL', icon: Link2 },
   { key: 'footer', label: '友链与页脚', en: 'FOOTER', icon: ExternalLink },
 ] as { key: SectionKey; label: string; en: string; icon: typeof UserRound; count?: number }[]
 
-// 分组卡片容器
+// 分组卡片容器（后台 UI：图标块黑白反色强化对比，悬停边框点亮，标题层次更清晰）
 function Card({
   icon: Icon,
   title,
@@ -507,15 +513,13 @@ function Card({
   children: React.ReactNode
 }) {
   return (
-    <section className="border border-foreground/25 bg-card p-6 md:p-7 relative">
-      {/* 顶缘强调线：卡片标题区上的一根细黑线，增强后台面板的层级感 */}
-      <span className="absolute top-0 left-0 right-0 h-[2px] bg-foreground/70" aria-hidden />
+    <section className="group/card border border-input hover:border-foreground/60 p-6 md:p-7 bg-background transition-colors duration-200">
       <div className="flex items-center gap-3 pb-4 mb-6 border-b border-input">
-        <span className="border border-foreground bg-foreground text-background w-8 h-8 flex items-center justify-center shrink-0">
+        <span className="bg-foreground text-background w-8 h-8 flex items-center justify-center shrink-0 transition-transform duration-200 group-hover/card:scale-105">
           <Icon size={15} aria-hidden />
         </span>
-        <h3 className="font-black text-base tracking-tight">{title}</h3>
-        <span className="bw-label ml-auto">{en}</span>
+        <h3 className="font-bold text-[15px] tracking-tight">{title}</h3>
+        <span className="bw-label ml-auto opacity-70 group-hover/card:opacity-100 transition-opacity">{en}</span>
       </div>
       {children}
     </section>
@@ -630,14 +634,14 @@ function GitHubOAuthCard() {
   )
 }
 
-// ============ 照片墙管理：照片夹（自定义命名/拖拽排序）+ 照片（上传/URL/拖拽排序/介绍/时间） ============
-// 数据存 settings.photos_data：[{ id, name, photos: [{ id, url, desc, at }] }]；
-// desc = 照片介绍（前台时间轴/瀑布流卡片与灯箱配文）；at = 拍摄/收录时间（时间轴分组依据）
+// ============ 照片墙管理：照片夹（自定义命名/拖拽排序）+ 照片（上传/URL/拖拽排序/介绍/日期） ============
+// 数据存 settings.photos_data：[{ id, name, photos: [{ id, url, desc?, date? }] }]；
+// 数组顺序即后台排序（前台基准）；desc = 照片介绍，date = 拍摄日期（时间轴分组依据）
 interface PhotoRow {
   id: string
   url: string
   desc?: string
-  at?: string
+  date?: string
 }
 
 interface PhotoAlbumRow {
@@ -664,8 +668,8 @@ function parsePhotoAlbums(raw: string | undefined): PhotoAlbumRow[] {
             return {
               id: String(row.id ?? '') || newPhotoId(),
               url: String(row.url ?? '').slice(0, 500),
-              desc: String(row.desc ?? '').slice(0, 200),
-              at: String(row.at ?? ''),
+              desc: String(row.desc ?? '').slice(0, 500),
+              date: String(row.date ?? '').slice(0, 20),
             }
           })
           .filter((p: PhotoRow) => p.url),
@@ -687,11 +691,12 @@ function PhotosCard({ onSaved }: { onSaved: () => void }) {
   const photoDragFrom = useRef<{ albumId: string; idx: number } | null>(null)
   const [albumDragIdx, setAlbumDragIdx] = useState<number | null>(null)
   const [photoDragIdx, setPhotoDragIdx] = useState<string | null>(null) // `${albumId}:${idx}`
+  // 照片编辑面板：当前编辑照片标识 + 草稿（失焦/完成时才提交，避免逐字触发自动保存）
+  const [editingPhoto, setEditingPhoto] = useState<string | null>(null) // `${albumId}:${photoId}`
+  const [editDraft, setEditDraft] = useState<{ desc: string; date: string }>({ desc: '', date: '' })
   const albumsRef = useRef<PhotoAlbumRow[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
   const uploadTargetRef = useRef<string | null>(null)
-  // 正在编辑的照片：{ albumId, photoId } —— 点击网格中的照片打开介绍/时间编辑卡
-  const [editingPhoto, setEditingPhoto] = useState<{ albumId: string; photoId: string } | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -803,17 +808,16 @@ function PhotosCard({ onSaved }: { onSaved: () => void }) {
   const addByUrl = (albumId: string) => {
     const url = (urlDraft[albumId] || '').trim().slice(0, 500)
     if (!url) return
-    mutate((list) => list.map((a) => (a.id === albumId ? { ...a, photos: [...a.photos, { id: newPhotoId(), url, at: new Date().toISOString() }] } : a)))
+    mutate((list) => list.map((a) => (a.id === albumId ? { ...a, photos: [...a.photos, { id: newPhotoId(), url }] } : a)))
     setUrlDraft((prev) => ({ ...prev, [albumId]: '' }))
   }
 
   const removePhoto = (albumId: string, photoId: string) => {
-    if (editingPhoto?.photoId === photoId) setEditingPhoto(null)
     mutate((list) => list.map((a) => (a.id === albumId ? { ...a, photos: a.photos.filter((p) => p.id !== photoId) } : a)))
   }
 
-  // 更新单张照片的介绍（desc）/ 收录时间（at，date 控件值 → 当日中午 ISO）——即时保存
-  const updatePhoto = (albumId: string, photoId: string, patch: Partial<PhotoRow>) => {
+  // 照片介绍 / 拍摄日期编辑（前台时间轴分组与配文的依据）
+  const updatePhotoMeta = (albumId: string, photoId: string, patch: Partial<Pick<PhotoRow, 'desc' | 'date'>>) => {
     mutate((list) =>
       list.map((a) =>
         a.id === albumId
@@ -821,14 +825,6 @@ function PhotosCard({ onSaved }: { onSaved: () => void }) {
           : a,
       ),
     )
-  }
-
-  // date input 的 YYYY-MM-DD → ISO（保留原有时分秒，缺省取当前时刻）
-  const toDateInput = (iso?: string) => (iso ? iso.slice(0, 10) : '')
-  const fromDateInput = (day: string, prevAt?: string) => {
-    if (!day) return prevAt || new Date().toISOString()
-    const keep = prevAt && prevAt.length >= 16 ? prevAt.slice(11, 19) : '12:00:00'
-    return new Date(`${day}T${keep}`).toISOString()
   }
 
   const uploadFiles = async (albumId: string, files: FileList | null) => {
@@ -841,7 +837,7 @@ function PhotosCard({ onSaved }: { onSaved: () => void }) {
         const fd = new FormData()
         fd.append('file', file)
         const d = await apiFetch<UploadFile>('/api/uploads', { method: 'POST', formData: fd })
-        if (d?.url) uploaded.push({ id: newPhotoId(), url: d.url, at: new Date().toISOString() })
+        if (d?.url) uploaded.push({ id: newPhotoId(), url: d.url })
         else setMsg({ ok: false, text: '上传失败' })
       } catch (err) {
         setMsg({ ok: false, text: err instanceof ApiError ? err.message : '上传失败，请检查网络' })
@@ -859,7 +855,7 @@ function PhotosCard({ onSaved }: { onSaved: () => void }) {
     <Card icon={Images} title="照片墙" en="PHOTOS">
       <div className="space-y-4">
         <p className="bw-label normal-case">
-          前台 /photos 提供「时间轴 / 瀑布流 / 摄影墙 / 散落」四视图（借鉴 yysuni.com/pictures）：照片按收录时间分组排序，点击网格照片可补写「照片介绍」与时间（前台配文展示）。照片夹支持自定义命名与拖拽排序；数组顺序即散落视图的散布基准。
+          前台访问 /photos；数组顺序即后台排序（前台展示的基准），前台可临时拖拽调整、可一键恢复。照片夹支持自定义命名与拖拽排序。
         </p>
 
         {/* 新建照片夹 */}
@@ -915,118 +911,111 @@ function PhotosCard({ onSaved }: { onSaved: () => void }) {
                     </button>
                   </div>
 
-                  {/* 照片网格：拖拽排序 + 点击编辑介绍与时间 + 删除 */}
+                  {/* 照片网格：拖拽排序 + 介绍/日期编辑 + 删除 */}
                   {a.photos.length > 0 && (
                     <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 mb-3">
                       {a.photos.map((p, idx) => (
-                        <div
-                          key={p.id}
-                          draggable
-                          onDragStart={onPhotoDragStart(a.id, idx)}
-                          onDragOver={onPhotoDragOver(a.id, idx)}
-                          onDragEnd={onPhotoDragEnd}
-                          className={`relative border group/photo cursor-grab ${
-                            photoDragIdx === `${a.id}:${idx}` ? 'opacity-40' : ''
-                          } ${
-                            editingPhoto?.albumId === a.id && editingPhoto.photoId === p.id
-                              ? 'border-foreground'
-                              : 'border-input'
-                          }`}
-                          title="点击编辑介绍与时间；拖拽排序"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={p.url}
-                            alt={p.desc || ''}
-                            className="w-full aspect-square object-cover block"
-                            draggable={false}
-                            onClick={() =>
-                              setEditingPhoto((cur) =>
-                                cur?.photoId === p.id ? null : { albumId: a.id, photoId: p.id },
-                              )
-                            }
-                          />
-                          {/* 介绍角标：已填写介绍的照片显示「文」记号 */}
-                          {p.desc && (
-                            <span
-                              className="absolute bottom-1 left-1 w-5 h-5 bg-foreground text-background font-mono text-[10px] flex items-center justify-center pointer-events-none"
-                              aria-label="已填写介绍"
-                              title="已填写介绍"
+                        <div key={p.id}>
+                          <div
+                            draggable
+                            onDragStart={onPhotoDragStart(a.id, idx)}
+                            onDragOver={onPhotoDragOver(a.id, idx)}
+                            onDragEnd={onPhotoDragEnd}
+                            className={`relative border border-input group/photo cursor-grab ${
+                              photoDragIdx === `${a.id}:${idx}` ? 'opacity-40' : ''
+                            } ${editingPhoto === `${a.id}:${p.id}` ? 'outline outline-1 outline-foreground' : ''}`}
+                            title="拖拽排序；右上角笔标编辑介绍"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={p.url} alt="" className="w-full aspect-square object-cover block" draggable={false} />
+                            {(p.desc || p.date) && (
+                              <span
+                                className="absolute bottom-1 left-1 bg-background/90 border border-foreground/30 px-1 text-[9px] font-mono leading-4"
+                                title={p.desc || p.date}
+                                aria-hidden
+                              >
+                                {p.desc ? '文' : ''}
+                                {p.date ? ' 期' : ''}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingPhoto((cur) =>
+                                  cur === `${a.id}:${p.id}` ? null : `${a.id}:${p.id}`,
+                                )
+                                setEditDraft({ desc: p.desc || '', date: p.date || '' })
+                              }}
+                              className="absolute top-1 left-1 w-6 h-6 bg-background border border-foreground items-center justify-center hidden group-hover/photo:flex"
+                              aria-label="编辑照片介绍与日期"
+                              title="编辑介绍 / 拍摄日期"
                             >
-                              文
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEditingPhoto((cur) =>
-                                cur?.photoId === p.id ? null : { albumId: a.id, photoId: p.id },
-                              )
-                            }
-                            className="absolute bottom-1 right-1 w-6 h-6 bg-background border border-foreground items-center justify-center hidden group-hover/photo:flex"
-                            aria-label="编辑照片介绍与时间"
-                            title="编辑介绍与时间"
-                          >
-                            <FileText size={11} aria-hidden />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removePhoto(a.id, p.id)}
-                            className="absolute top-1 right-1 w-6 h-6 bg-background border border-foreground items-center justify-center hidden group-hover/photo:flex"
-                            aria-label="删除照片"
-                            title="删除照片"
-                          >
-                            <X size={11} aria-hidden />
-                          </button>
+                              <Pencil size={11} aria-hidden />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removePhoto(a.id, p.id)}
+                              className="absolute top-1 right-1 w-6 h-6 bg-background border border-foreground items-center justify-center hidden group-hover/photo:flex"
+                              aria-label="删除照片"
+                              title="删除照片"
+                            >
+                              <X size={11} aria-hidden />
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
                   )}
 
-                  {/* 单张照片编辑卡：介绍文案 + 收录时间（点击网格照片打开，改动即时保存） */}
-                  {editingPhoto?.albumId === a.id &&
-                    (() => {
-                      const photo = a.photos.find((p) => p.id === editingPhoto.photoId)
-                      if (!photo) return null
-                      return (
-                        <div className="border border-foreground p-3 mb-3 flex flex-col sm:flex-row gap-3 bg-muted/30">
+                  {/* 当前照片编辑面板：介绍（多行）+ 拍摄日期；完成时一次性提交 */}
+                  {a.photos
+                    .filter((p) => editingPhoto === `${a.id}:${p.id}`)
+                    .map((p) => (
+                      <div key={`edit-${p.id}`} className="border border-foreground/40 bg-muted/30 p-3 mb-3 space-y-2">
+                        <div className="flex items-center gap-2.5">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={photo.url} alt="" className="w-full sm:w-32 h-32 object-cover border border-input shrink-0" />
-                          <div className="flex-1 min-w-0 space-y-2.5">
-                            <div>
-                              <label className="bw-label block mb-1">照片介绍（前台照片墙配文与灯箱展示；留空显示「没有写下文字」）</label>
-                              <textarea
-                                className={`${textCls} h-16`}
-                                value={photo.desc ?? ''}
-                                onChange={(e) => updatePhoto(a.id, photo.id, { desc: e.target.value.slice(0, 200) })}
-                                placeholder="写点配文…（如：观音山上的飞天舞女，现场飞起来还是挺吸引人的）"
-                                aria-label="照片介绍"
-                              />
-                            </div>
-                            <div className="flex flex-wrap items-end gap-2">
-                              <div>
-                                <label className="bw-label block mb-1">收录时间（照片墙时间轴分组依据）</label>
-                                <input
-                                  type="date"
-                                  className={`${inputCls} w-44`}
-                                  value={toDateInput(photo.at)}
-                                  max={new Date().toISOString().slice(0, 10)}
-                                  onChange={(e) => updatePhoto(a.id, photo.id, { at: fromDateInput(e.target.value, photo.at) })}
-                                  aria-label="照片收录时间"
-                                />
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => setEditingPhoto(null)}
-                                className="bw-invert border border-foreground bg-foreground text-background px-3 py-2 text-xs font-mono"
-                              >
-                                完成
-                              </button>
-                            </div>
-                          </div>
+                          <img src={p.url} alt="" className="w-14 h-14 object-cover border border-input shrink-0" draggable={false} />
+                          <p className="bw-label normal-case">照片介绍与拍摄日期（前台时间轴分组与配文依据）</p>
                         </div>
-                      )
-                    })()}
+                        <textarea
+                          value={editDraft.desc}
+                          onChange={(e) => setEditDraft((d) => ({ ...d, desc: e.target.value.slice(0, 500) }))}
+                          placeholder="写点配文…（如：汕头小公园，跨年夜的安静街区）"
+                          rows={3}
+                          className="w-full bg-background border border-input focus:border-foreground px-2.5 py-2 text-sm outline-none transition-colors resize-y"
+                          aria-label="照片介绍"
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            value={editDraft.date}
+                            onChange={(e) => setEditDraft((d) => ({ ...d, date: e.target.value.slice(0, 20) }))}
+                            placeholder="拍摄日期（2025-12-31 或 2025-12-31 20:30）"
+                            className="flex-1 min-w-[200px] bg-background border border-input focus:border-foreground px-2.5 py-1.5 text-xs font-mono outline-none transition-colors"
+                            aria-label="拍摄日期"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updatePhotoMeta(a.id, p.id, {
+                                desc: editDraft.desc.trim(),
+                                date: editDraft.date.trim(),
+                              })
+                              setEditingPhoto(null)
+                            }}
+                            className="bw-invert border border-foreground bg-foreground text-background px-3 py-1.5 text-xs font-mono flex items-center gap-1"
+                          >
+                            <Check size={11} aria-hidden /> 保存
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingPhoto(null)}
+                            className="bw-invert border border-input px-3 py-1.5 text-xs font-mono text-muted-foreground"
+                          >
+                            取消
+                          </button>
+                        </div>
+                      </div>
+                    ))}
 
                   {/* 添加照片：本地上传（多选）+ 外链 */}
                   <div className="flex flex-wrap items-stretch gap-2">
@@ -1221,7 +1210,7 @@ export default function AdminSettings({
   }, [])
   useEffect(() => () => stopQr(), [stopQr])
 
-  // 登录账号歌单拉取（全部走 Go 代理 /api/music/*；浏览器不直连第三方 API，Cookie 永不出服务端）
+  // Cookie 状态检测：全部经自家后端代理（服务端持 Cookie）；已登录时自动拉取账号歌单列表
   const loadMyPlaylists = useCallback(async (uid: number | string) => {
     setLoadingPlaylists(true)
     try {
@@ -1237,14 +1226,12 @@ export default function AdminSettings({
   const checkCookieStatus = useCallback(async () => {
     setCheckingCookie(true)
     try {
-      // 配置响应只含 hasCookie / hasMusicU 布尔标记（Cookie 内容绝不下发前端）
       const cfg = await apiFetch<MusicConfig>('/api/music/config')
       if (!cfg.hasCookie) {
         setCookieStatus({ cookieSaved: false, hasMusicU: false, loggedIn: false })
         setMyPlaylists([])
         return
       }
-      // 登录状态由后端携 Cookie 校验（/api/music/login-status）
       const st = await fetchLoginStatus()
       setCookieStatus({
         cookieSaved: true,
@@ -1259,14 +1246,14 @@ export default function AdminSettings({
         setMyPlaylists([])
       }
     } catch {
-      setCookieStatus({ cookieSaved: true, hasMusicU: false, loggedIn: false, apiError: true })
+      /* 忽略 */
     } finally {
       setCheckingCookie(false)
     }
   }, [loadMyPlaylists])
 
-  // 扫码登录（全部走 Go 代理）：key → 二维码 → 2s 轮询
-  // 800 过期 / 802 待确认 / 803 成功 —— 803 时 Go 直接把 Cookie 规范化落库，前端只收到状态码
+  // 扫码登录（全部经服务端代理）：key → 二维码 → 2s 轮询
+  // 800 过期 / 802 待确认 / 803 成功 —— 成功时服务端已把 Cookie 规范化落库，前端拿不到也无需拿 Cookie
   const startQrLogin = useCallback(async () => {
     stopQr()
     setQrOpen(true)
@@ -1302,7 +1289,7 @@ export default function AdminSettings({
           } else if (st === 803) {
             stopQr()
             setQrState('ok')
-            setQrMsg('登录成功，Cookie 已保存到服务端')
+            setQrMsg('登录成功，Cookie 已在服务端保存')
             setCookieSaved(true)
             setQrOpen(false)
             void checkCookieStatus()
@@ -1414,7 +1401,7 @@ export default function AdminSettings({
     setImportingMusic(true)
     setMusicMsg('')
     try {
-      // Cookie：本次填入先落库（Go 侧即刻生效，之后所有代理请求自动携带），无需取回内容
+      // Cookie：本次填入优先（先落库即可生效），否则使用服务端已存值
       const inlineCookie = neteaseCookie.trim()
       if (inlineCookie) {
         await apiFetch('/api/music/config', { method: 'PUT', body: { cookie: inlineCookie } })
@@ -1422,7 +1409,6 @@ export default function AdminSettings({
         setNeteaseCookie('')
       }
 
-      // 歌单曲目经 Go 代理拉取（Cookie 只在服务端携带）
       const { rows, neteaseCode } = await fetchPlaylistTracks(playlistId, 60)
       if (rows.length === 0) {
         setMusicOk(false)
@@ -2783,9 +2769,9 @@ export default function AdminSettings({
             </Card>
           )}
 
-          {/* ---- 彩蛋玩法 ---- */}
+          {/* ---- 彩蛋玩法（Konami 秘技与点击墨圈已移除） ---- */}
           {sec === 'fun' && (
-            <Card icon={MessageSquare} title="趣味互动" en="FUN">
+            <Card icon={Gamepad2} title="彩蛋玩法" en="PLAYGROUND">
               <div className="space-y-4">
                 <Toggle
                   label="每日一言"
@@ -2830,21 +2816,29 @@ export default function AdminSettings({
                 <div>
                   <label className="bw-label block mb-1.5">展示位置</label>
                   <div className="inline-flex border border-foreground overflow-hidden" role="group" aria-label="音乐展示位置">
-                    <button
-                      type="button"
-                      onClick={() => set('music_display', 'standalone')}
-                      className="px-4 py-2 text-xs font-mono tracking-wider bg-foreground text-background"
-                      aria-pressed="true"
-                    >
-                      左下角悬浮球
-                    </button>
+                    {[
+                      { key: 'nav', label: '导航栏按键' },
+                      { key: 'standalone', label: '独立悬浮球' },
+                      { key: 'both', label: '两者同时' },
+                    ].map((o) => (
+                      <button
+                        key={o.key}
+                        type="button"
+                        onClick={() => set('music_display', o.key)}
+                        className={`px-4 py-2 text-xs font-mono tracking-wider transition-colors ${
+                          site.music_display === o.key ? 'bg-foreground text-background' : 'hover:bg-muted/70'
+                        }`}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
                   </div>
                   <p className="font-mono text-xs text-muted-foreground mt-2 leading-relaxed">
-                    音乐按键固定在左下角，与「回到顶部」按键平行（左右对称）：悬浮球面为歌曲封面（播放中旋转），hover 浮现歌曲信息卡，点击展开播放卡（封面 + 歌词逐字擦除 + 歌单）。
+                    导航栏/灵动岛：右区搜索键左侧「音乐灵动岛」胶囊（播放中带均衡条，尺寸自适应通栏与岛态），点击浮出信息面板；独立悬浮球：左下角悬浮球，碟片符号播放中旋转，hover 浮现歌曲信息卡，点击展开播放卡（封面 + 歌词逐字擦除）。
                   </p>
                 </div>
 
-                {/* 网易云歌单导入：全程 Go 代理（Cookie 只存服务器，绝不下发前端） */}
+                {/* 网易云歌单导入：服务端拉取（Cookie / Referer 仅存服务器） */}
                 <div className="border border-input p-4">
                   <label className="bw-label block mb-1.5">网易云歌单 ID / 分享链接</label>
                   <div className="flex items-stretch gap-2">
@@ -2922,7 +2916,7 @@ export default function AdminSettings({
                         <p className="font-bold text-sm mb-1">扫码登录网易云音乐</p>
                         <p className="font-mono text-xs text-muted-foreground leading-relaxed">{qrMsg}</p>
                         <p className="font-mono text-[11px] text-muted-foreground mt-1.5 leading-relaxed">
-                          登录成功后 Cookie（含 MUSIC_U）由服务端直接落库，浏览器全程接触不到 Cookie 内容；VIP 曲目即可完整播放
+                          登录成功后 Cookie 含 MUSIC_U 并仅存服务器，VIP 曲目即可完整播放
                         </p>
                         <div className="flex gap-2 mt-2">
                           {qrState === 'expired' && (
@@ -2948,7 +2942,7 @@ export default function AdminSettings({
                       </div>
                     </div>
                   )}
-                  {/* 我的歌单：登录账号创建 / 收藏的歌单一键导入（经 Go 代理 /user/playlist） */}
+                  {/* 我的歌单：登录账号创建 / 收藏的歌单一键导入（浏览器直连第三方 /user/playlist） */}
                   {(myPlaylists.length > 0 || loadingPlaylists) && (
                     <div className="mt-3 border border-input p-4">
                       <div className="flex items-center justify-between gap-3 mb-2.5">
@@ -3009,7 +3003,7 @@ export default function AdminSettings({
                     </div>
                   )}
                   <p className="font-mono text-xs text-muted-foreground mt-2 leading-relaxed">
-                    全部音乐逻辑在服务端：歌单 / 直链解析 / 歌词 / 扫码均经 Go 代理第三方音乐 API，网易云 Cookie 只存服务器（SQLite），任何接口都不会把 Cookie 下发到浏览器；播放走 /api/music/stream/:id（含 MUSIC_U 的 Cookie 可完整播放 VIP 曲目），版权失效曲目自动切下一首。建议使用专用小号扫码登录。
+                    歌单经浏览器直连音乐 API（musicapi.mingqwq.top）拉取，Cookie 仅存服务器；播放时前台实时解析第三方直链（含 MUSIC_U 的 Cookie 可完整播放 VIP 曲目），版权失效曲目自动切下一首。建议使用专用小号扫码登录。
                   </p>
                   {musicMsg && (
                     <p className={`font-mono text-sm mt-2 flex items-center gap-1.5 ${musicOk ? 'text-foreground' : 'text-muted-foreground'}`}>
@@ -3603,7 +3597,7 @@ export default function AdminSettings({
                     </div>
                     <div>
                       <label className="bw-label flex items-center justify-between mb-2">
-                        <span>技术栈条目（名称 · 说明 · 语言图标，图标彩色显示）</span>
+                        <span>技术栈条目（名称 · 说明 · 内置语言图标 / 自定义图标）</span>
                         <span className="text-foreground tabular-nums">{skillRows.length} 条</span>
                       </label>
                       <div className="space-y-2">
@@ -3637,22 +3631,33 @@ export default function AdminSettings({
                                 <X size={13} aria-hidden />
                               </button>
                             </div>
-                            {/* 语言图标：内置完整编程语言矢量 / 上传 / 外链（builtin:lang:<key> 或名称自动匹配） */}
+                            {/* 语言图标：内置编程语言图标下拉（75+ 官方 SVG）+ 上传 / 外链 */}
                             <div className="flex items-center gap-2 pl-10 flex-wrap">
                               <span className="w-9 h-9 shrink-0 border border-input flex items-center justify-center overflow-hidden bg-muted/40">
-                                {r.icon.startsWith('builtin:lang:') && matchLangIcon(r.icon.slice(13)) ? (
-                                  <LangIcon name={r.icon.slice(13)} size={22} />
-                                ) : !r.icon && matchLangIcon(r.name) ? (
-                                  <span title={`按名称自动匹配：${matchLangIcon(r.name)?.label}`}>
-                                    <LangIcon name={r.name} size={22} />
-                                  </span>
-                                ) : r.icon ? (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img src={r.icon} alt="图标预览" className="w-6 h-6 object-contain" />
+                                {r.icon ? (
+                                  r.icon.startsWith('builtin:lang:') ? (
+                                    <BrandIcon src={langIconSrc(r.icon.slice(13))} size={20} />
+                                  ) : (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={r.icon} alt="图标预览" className="w-6 h-6 object-contain" />
+                                  )
                                 ) : (
                                   <ImagePlus size={13} className="text-muted-foreground" aria-hidden />
                                 )}
                               </span>
+                              <select
+                                value={r.icon.startsWith('builtin:lang:') ? r.icon : ''}
+                                onChange={(e) => updateSkill(i, { icon: e.target.value })}
+                                className="bg-background border border-input focus:border-foreground px-2 py-1.5 text-xs outline-none transition-colors max-w-[190px]"
+                                aria-label={`第 ${i + 1} 条技术栈内置语言图标`}
+                              >
+                                <option value="">内置语言图标…</option>
+                                {LANG_ICONS.map((l) => (
+                                  <option key={l.key} value={`builtin:lang:${l.key}`}>
+                                    {l.label}
+                                  </option>
+                                ))}
+                              </select>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -3670,10 +3675,10 @@ export default function AdminSettings({
                                 {uploadingSkillIcon ? '上传中…' : '上传图标'}
                               </button>
                               <input
-                                className="flex-1 min-w-[180px] bg-transparent px-2.5 py-1.5 text-xs font-mono outline-none border border-input focus:border-foreground transition-colors"
+                                className="flex-1 min-w-[150px] bg-transparent px-2.5 py-1.5 text-xs font-mono outline-none border border-input focus:border-foreground transition-colors"
                                 value={r.icon}
                                 onChange={(e) => updateSkill(i, { icon: e.target.value })}
-                                placeholder="图标 URL（可选；留空时前台按名称自动匹配内置语言图标）"
+                                placeholder="自定义图标 URL（可选，优先于内置；留空时按名称自动匹配语言图标）"
                                 aria-label={`第 ${i + 1} 条技术栈图标 URL`}
                               />
                               {r.icon && (
@@ -3686,39 +3691,6 @@ export default function AdminSettings({
                                   清除
                                 </button>
                               )}
-                            </div>
-                            {/* 内置语言图标库：51 个官方矢量（simple-icons），点击即选（存 builtin:lang:<key>） */}
-                            <div className="pl-10">
-                              <details className="border border-dashed border-input">
-                                <summary className="px-2.5 py-1.5 text-[11px] font-mono text-muted-foreground cursor-pointer select-none hover:text-foreground transition-colors">
-                                  从内置语言图标库选择（{LANG_ICONS.length} 个）
-                                </summary>
-                                <div className="flex flex-wrap gap-1 p-2 max-h-44 overflow-y-auto">
-                                  {LANG_ICONS.map((li) => {
-                                    const picked = r.icon === `builtin:lang:${li.key}`
-                                    return (
-                                      <button
-                                        key={li.key}
-                                        type="button"
-                                        onClick={() => updateSkill(i, { icon: picked ? '' : `builtin:lang:${li.key}` })}
-                                        title={`${li.label}（${li.key}）${picked ? ' · 再次点击取消' : ''}`}
-                                        aria-label={`选择语言图标 ${li.label}`}
-                                        aria-pressed={picked}
-                                        className={`w-8 h-8 flex items-center justify-center border transition-colors ${
-                                          picked
-                                            ? 'border-foreground bg-foreground text-background'
-                                            : 'border-input text-muted-foreground hover:border-foreground hover:text-foreground'
-                                        }`}
-                                      >
-                                        <LangIcon name={li.key} size={17} />
-                                      </button>
-                                    )
-                                  })}
-                                </div>
-                                <p className="px-2.5 pb-2 text-[10px] font-mono text-muted-foreground leading-relaxed">
-                                  官方单色矢量（simple-icons），随主题深浅自动反色；留空图标时前台会按「名称」自动匹配（如填 TypeScript 自动显示 TS 图标）。
-                                </p>
-                              </details>
                             </div>
                           </div>
                         ))}

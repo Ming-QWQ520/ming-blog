@@ -4,11 +4,11 @@
  * 顶部大屏（Hero）：多图轮播 + 深色蒙版 + 大标题 + 可选打字机副标题
  * - 图片列表由后台设置驱动，支持自动滚动（可关、停留时长可调）
  * - 悬停暂停轮播；右上角指示点可手动切换
+ * - 下滑动效：滚动时图片层慢速跟随（视差）+ 文案层上移淡出（rAF 更新 CSS 变量，
+ *   仅 transform/opacity 不触重排；prefers-reduced-motion 时禁用）
  * - 列表为空时展示纯色墨面（后台可删除全部图片）
  * - 角标：自定义文案，或三档预设（当前日期 / 当前时间 / 日期+时间，实时走秒）
  * - coverNav：大图上浮覆盖顶部导航栏 —— 向上平移一个导航高度，导航以液态玻璃浮在大图上
- * - 下滑视差动画：滚动时图片层放大缓推（scale + translateY），文案层加速上浮淡出
- *   （prefers-reduced-motion 时自动禁用；rAF 直写 transform，不触发 React 重渲染）
  */
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown } from 'lucide-react'
@@ -131,43 +131,31 @@ export default function Hero({
   const vh = Math.min(95, Math.max(40, heightVh || 68))
   const overlay = Math.min(85, Math.max(0, overlayPct ?? 42)) / 100
 
-  // ============ 下滑视差动画：图片层放大缓推 + 文案层上浮淡出 ============
+  // ============ 下滑视差动效：rAF 监听滚动 → CSS 变量 --hero-p = scrollY ============
+  // 图片层慢速跟随（视差纵深）+ 文案层上移淡出；reduced-motion 用户跳过
   const sectionRef = useRef<HTMLElement | null>(null)
-  const mediaRef = useRef<HTMLDivElement | null>(null)
-  const contentRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
-    const reduced =
-      typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reduced) return
+    const section = sectionRef.current
+    if (!section) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let raf = 0
-    const apply = () => {
-      raf = 0
-      const sec = sectionRef.current
-      if (!sec) return
-      const rect = sec.getBoundingClientRect()
-      // p: 大图滚出视口的比例（0 = 顶部对齐，1 = 完全滚出）
-      const total = rect.height + 64 // 与 coverNav 的 -mt-16 抵消后仍以视口为准
-      const p = Math.min(1, Math.max(0, -rect.top / Math.max(1, total)))
-      if (mediaRef.current) {
-        // 图片层：轻微放大 + 缓慢下推 —— 产生「图在滚动中生长」的纵深
-        mediaRef.current.style.transform = `scale(${1 + p * 0.16}) translateY(${p * 7}%)`
-      }
-      if (contentRef.current) {
-        // 文案层：加速上浮 + 渐隐（比滚动更快离场）
-        contentRef.current.style.transform = `translateY(${-p * 34}%)`
-        contentRef.current.style.opacity = `${Math.max(0, 1 - p * 1.35)}`
-      }
+    let ticking = false
+    const update = () => {
+      ticking = false
+      const y = Math.max(0, window.scrollY)
+      // hero 已完全滚出视口后不再更新（变量保持终值即可）
+      section.style.setProperty('--hero-p', String(Math.min(y, 900)))
     }
     const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(apply)
+      if (ticking) return
+      ticking = true
+      raf = requestAnimationFrame(update)
     }
-    apply()
+    update()
     window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll, { passive: true })
     return () => {
       window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onScroll)
-      if (raf) cancelAnimationFrame(raf)
+      cancelAnimationFrame(raf)
     }
   }, [])
 
@@ -184,33 +172,31 @@ export default function Hero({
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
-      {/* 媒体层（下滑时整层放大缓推，视差纵深） */}
-      <div ref={mediaRef} className="absolute inset-0 will-change-transform" aria-hidden>
-        {/* 轮播图层：全部可删，删空后为纯色墨面 */}
-        {list.length === 0 ? (
-          <div className="absolute inset-0 bg-black" />
-        ) : (
-          list.map((src, i) => (
-            <img
-              key={`${i}-${src}`}
-              src={src}
-              alt=""
-              aria-hidden
-              fetchPriority={i === 0 ? 'high' : undefined}
-              className={`hero-img absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
-                i === idx ? 'opacity-100' : 'opacity-0'
-              }`}
-            />
-          ))
-        )}
-        {/* 深色蒙版保证文字对比（浓度后台可调） */}
-        <div className="absolute inset-0" style={{ background: `rgba(0, 0, 0, ${overlay})` }} />
-      </div>
-      {/* 文案层（下滑时加速上浮淡出） */}
+      {/* 轮播图层：全部可删，删空后为纯色墨面；滚动时慢速跟随产生视差纵深 */}
+      {list.length === 0 ? (
+        <div className="absolute inset-0 bg-black" aria-hidden />
+      ) : (
+        list.map((src, i) => (
+          <img
+            key={`${i}-${src}`}
+            src={src}
+            alt={i === idx ? '站点大屏背景图' : ''}
+            aria-hidden={i !== idx}
+            fetchPriority={i === 0 ? 'high' : undefined}
+            className={`hero-img hero-parallax-img absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
+              i === idx ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        ))
+      )}
+      {/* 深色蒙版保证文字对比（浓度后台可调） */}
       <div
-        ref={contentRef}
-        className="relative z-10 h-full flex flex-col justify-end items-start text-white pb-14 md:pb-20 will-change-transform"
-      >
+        className="absolute inset-0"
+        style={{ background: `rgba(0, 0, 0, ${overlay})` }}
+        aria-hidden
+      />
+      {/* 文案层：滚动时上移淡出（--hero-p 驱动） */}
+      <div className="hero-parallax-copy relative z-10 h-full flex flex-col justify-end items-start text-white pb-14 md:pb-20">
         <div className="w-full max-w-6xl mx-auto px-6">
           {badge && (
             <p className="bw-label !text-white/60 mb-4 tabular-nums">{badge}</p>

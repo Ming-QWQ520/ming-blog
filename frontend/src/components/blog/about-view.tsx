@@ -4,13 +4,14 @@
  * 关于我页面（/about，导航入口，后台「关于页」分组可关）
  * 高度自定义：头像（保持原色）/ 引言 / 自我介绍（Markdown）
  * / 自定义标题区块（标题样式与技术栈区一致，正文 Markdown，后台可增删排序）
- * / 技术栈（名称|说明|图标 —— 内置完整编程语言图标可自动匹配 / 上传自定义）/ 经历时间线（时间|事件）
+ * / 技术栈（名称|说明|图标，图标彩色显示）/ 经历时间线（时间|事件）
  * 时区时钟：后台填「我的时区」即显示当地时间；访问者时区不同时，下方追加一行访问者时间
  */
 import { useEffect, useState } from 'react'
 import { CalendarDays, Clock, Quote, Wrench } from 'lucide-react'
 import { aboutSectionIcon } from '@/lib/about-icons'
-import { LangIcon, matchLangIcon } from '@/lib/lang-icons'
+import { LANG_ICONS, langIconSrc, matchLangIcon } from '@/lib/lang-icons'
+import { BrandIcon } from '@/components/blog/social-icon'
 import MarkdownView from '@/components/blog/markdown-view'
 
 interface Skill {
@@ -47,7 +48,13 @@ function parseAboutSections(raw: string | undefined): AboutSection[] {
   }
 }
 
-/** 技术栈解析：about_skills JSON [{name,desc,icon}] 优先；空回退旧版行式「名称|说明」 */
+/** 技术栈解析：about_skills JSON [{name,desc,icon}] 优先；空回退旧版行式「名称|说明」。
+ *  图标三级优先：显式 icon（builtin:lang:* 内置语言图标 / 图片 URL）→ 按名称自动匹配内置语言图标 → 无图标编号 */
+function renderSkillIcon(icon: string, name: string): string {
+  const matched = matchLangIcon(name)
+  return icon || (matched ? `builtin:lang:${matched}` : '')
+}
+
 function parseSkills(raw: string | undefined): Skill[] {
   const t = (raw || '').trim()
   if (t) {
@@ -57,10 +64,11 @@ function parseSkills(raw: string | undefined): Skill[] {
         return arr
           .map((o) => {
             const row = (o ?? {}) as Record<string, unknown>
+            const name = String(row.name ?? '').trim()
             return {
-              name: String(row.name ?? '').trim(),
+              name,
               desc: String(row.desc ?? '').trim(),
-              icon: String(row.icon ?? '').trim(),
+              icon: renderSkillIcon(String(row.icon ?? '').trim(), name),
             }
           })
           .filter((s) => s.name)
@@ -75,9 +83,12 @@ function parseSkills(raw: string | undefined): Skill[] {
       const s = line.trim()
       if (!s) return { name: '', desc: '', icon: '' }
       const i = s.indexOf('|')
-      return i === -1
-        ? { name: s, desc: '', icon: '' }
-        : { name: s.slice(0, i).trim(), desc: s.slice(i + 1).trim(), icon: '' }
+      const name = i === -1 ? s : s.slice(0, i).trim()
+      return {
+        name,
+        desc: i === -1 ? '' : s.slice(i + 1).trim(),
+        icon: renderSkillIcon('', name),
+      }
     })
     .filter((s) => s.name)
 }
@@ -244,43 +255,40 @@ export default function AboutView({ settings, onHome }: Props) {
             <span className="bw-label ml-2">{skills.length} ITEMS</span>
           </h2>
           <div className="grid sm:grid-cols-2 gap-3 mt-6">
-            {skills.map((s, i) => {
-              // 图标解析：builtin:lang:<key> → 内置语言矢量；URL → 图片；
-              // 空 → 按技术名称自动匹配内置语言图标（ts / C++ / golang / k8s …），未命中回退序号
-              const langKey = s.icon.startsWith('builtin:lang:') ? s.icon.slice('builtin:lang:'.length) : ''
-              const autoKey = !s.icon ? s.name : ''
-              return (
-                <div key={i} className="bw-invert group border border-foreground p-4 flex items-center gap-3.5">
-                  {langKey && matchLangIcon(langKey) ? (
-                    <span className="w-8 h-8 flex items-center justify-center shrink-0" aria-hidden>
-                      <LangIcon name={langKey} size={26} />
+            {skills.map((s, i) => (
+              <div key={i} className="bw-invert group border border-foreground p-4 flex items-center gap-3.5">
+                {s.icon ? (
+                  s.icon.startsWith('builtin:lang:') ? (
+                    /* 内置编程语言图标：官方 SVG 经 CSS mask 单色化（黑白一致性，深浅模式自动适配） */
+                    <span
+                      aria-hidden
+                      className="shrink-0 inline-flex items-center justify-center w-8 h-8 border border-foreground/25"
+                      title={LANG_ICONS.find((l) => l.key === s.icon.slice(13))?.label || ''}
+                    >
+                      <BrandIcon src={langIconSrc(s.icon.slice(13))} size={18} />
                     </span>
-                  ) : autoKey && matchLangIcon(autoKey) ? (
-                    <span className="w-8 h-8 flex items-center justify-center shrink-0" aria-hidden>
-                      <LangIcon name={autoKey} size={26} />
-                    </span>
-                  ) : s.icon ? (
+                  ) : (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={s.icon}
                       alt={`${s.name} 图标`}
                       className="w-8 h-8 object-contain shrink-0"
                     />
-                  ) : (
-                    <span
-                      aria-hidden
-                      className="font-mono text-xs opacity-40 shrink-0 tabular-nums w-8 text-center"
-                    >
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                  )}
-                  <div className="min-w-0">
-                    <p className="font-bold text-sm">{s.name}</p>
-                    {s.desc && <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{s.desc}</p>}
-                  </div>
+                  )
+                ) : (
+                  <span
+                    aria-hidden
+                    className="font-mono text-xs opacity-40 shrink-0 tabular-nums w-8 text-center"
+                  >
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <p className="font-bold text-sm">{s.name}</p>
+                  {s.desc && <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{s.desc}</p>}
                 </div>
-              )
-            })}
+              </div>
+            ))}
           </div>
         </section>
       )}

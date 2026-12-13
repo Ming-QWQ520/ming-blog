@@ -204,7 +204,7 @@ export default function Comments({ articleId, authorGithub = '' }: Props) {
                     <span className="text-sm font-bold">{c.author}</span>
                     {isGh && (
                       <span className="flex items-center gap-1 border border-foreground px-1.5 py-0.5 font-mono text-[10px] tracking-wider">
-                        <BrandIcon name="github" size={10} /> GITHUB
+                        <BrandIcon src="/icons/github.svg" size={10} /> GITHUB
                       </span>
                     )}
                     {isOwner && (
@@ -254,7 +254,7 @@ export default function Comments({ articleId, authorGithub = '' }: Props) {
               <p className="font-mono text-[11px] text-muted-foreground">@{ghUser.login}</p>
             </div>
             <span className="ml-auto flex items-center gap-1 font-mono text-[10px] tracking-wider border border-foreground px-1.5 py-0.5">
-              <BrandIcon name="github" size={10} /> GITHUB
+              <BrandIcon src="/icons/github.svg" size={10} /> GITHUB
             </span>
             <button
               onClick={logoutGh}
@@ -270,7 +270,7 @@ export default function Comments({ articleId, authorGithub = '' }: Props) {
                 href={`/api/auth/github?redirect=${encodeURIComponent(path)}`}
                 className="bw-invert border border-foreground px-4 py-2 text-xs font-mono flex items-center gap-2"
               >
-                <BrandIcon name="github" size={13} /> 使用 GitHub 登录
+                <BrandIcon src="/icons/github.svg" size={13} /> 使用 GitHub 登录
               </a>
               <span className="font-mono text-xs text-muted-foreground">或以游客身份留言（名称、邮箱必填）</span>
             </div>

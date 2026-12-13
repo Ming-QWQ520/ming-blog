@@ -5,8 +5,9 @@ import type { NextConfig } from "next";
  * - nosniff：禁止 MIME 嗅探（配合上传白名单防多态文件执行）
  * - frame-ancestors / X-Frame-Options：禁第三方 iframe 嵌套（防点击劫持）
  * - Referrer-Policy：跨站请求只带 origin，防凭据泄露到第三方
- * - CSP：默认 self；img/media 允许 https 外链（头像 / 封面 / 音乐流代理 302 到网易 CDN）；
- *   connect-src 仅 self —— 音乐播放逻辑全部在 Go 后端，浏览器不直连任何第三方音乐 API
+ * - CSP：音乐播放逻辑已后端化 —— 前端仅请求同域 /api/music/*，
+ *   connect-src 收紧为 'self'（第三方音乐 API 调用全部发生在服务端）；
+ *   img/media 允许 https 外链（头像 / 封面 / 音频直链，直链带时效签名不含 Cookie）
  */
 const CSP = [
   "default-src 'self'",

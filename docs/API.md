@@ -91,24 +91,30 @@ updatedAt: 2026-11-08T08:09:06.048266032Z
 | GET | `/api/github-config` | ✅ | `{clientId, hasSecret, callbackUrl}`（secret 永不回传） |
 | PUT | `/api/github-config` | ✅ | 保存；`clientSecret` 留空 = 保留旧值 |
 
-## 音乐（/api/music/*）—— 全部第三方 API 由 Go 代理，Cookie 永不出服务端
+## 音乐（/api/music/*）—— 播放逻辑后端化，Cookie 只存服务端
+
+**公开端点**（前台播放器渲染数据，任何响应不含 Cookie）：
 
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/api/music/config` | - | `{hasCookie, hasMusicU, playlistId, tracks[{id,name,artist,cover}], updatedAt}`。**不含 Cookie 内容**（只回布尔标记） |
-| PUT | `/api/music/config` | ✅ | 保存 `{cookie?, playlistId?, tracks?}`；Cookie 规范化（剔除 `Max-Age/Expires/Path` 属性片段、同名去重、识别 MUSIC_U）后落库；曲目 ≤60 首 |
-| GET | `/api/music/stream/:id` | -（限流） | 播放入口：Go 携 Cookie 解析直链（双端点并发抢答 + 8 分钟缓存）后 **302 到网易 CDN**；失败兜底外链。`<audio src>` 直接指向本端点 |
-| GET | `/api/music/lyric?id=` | -（限流） | 歌词 `{yrc, lrc, tlyric}`（yrc 逐字优先，无则回退 lrc） |
-| GET | `/api/music/login-status` | ✅ | 网易登录状态 `{loggedIn, nickname, vipType, userId, avatar}`（后端携 Cookie 校验） |
-| GET | `/api/music/user-playlists?uid=&limit=` | ✅ | 登录账号创建 / 收藏的歌单列表 |
-| GET | `/api/music/playlist?id=&n=` | ✅ | 歌单曲目（后台导入预览）`{rows, neteaseCode}` |
-| GET | `/api/music/search?keywords=&limit=` | ✅ | 搜索单曲 |
-| GET | `/api/music/qr/key` | ✅ | 生成扫码 unikey |
-| GET | `/api/music/qr/create?key=` | ✅ | 生成二维码 `{qrimg}` |
-| GET | `/api/music/qr/check?key=` | ✅ | 轮询扫码状态 `{code, message, saved}`；**803 时 Cookie 由服务端直接落库，响应不含 Cookie** |
+| GET | `/api/music/config` | - | `{hasCookie, hasMusicU, playlistId, tracks[{id,name,artist,cover}], updatedAt}`；渲染数据，**无 Cookie 字段** |
+| GET | `/api/music/song?id=` | - | 解析单曲直链 → `{url}`；服务端双端点（`/song/url/v1` + `/song/url`）并发抢答 + 二轮重试 + 8 分钟缓存；`<audio>` 直接使用（直链带时效签名、不含 Cookie） |
+| GET | `/api/music/lyric?id=` | - | 歌词 → `{yrc, lrc, tlyric}`（yrc 逐字优先，无则 lrc 逐行） |
 
-> 硬性约束：浏览器不直连任何第三方音乐 API（CSP `connect-src 'self'` 强制）；
-> 网易云 Cookie 只存服务端 SQLite，任何响应体都不得包含 Cookie 字段。
+**管理端点**（RequireAdmin；服务端持 Cookie 调第三方 `musicapi.mingqwq.top`）：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| PUT | `/api/music/config` | 保存 `{cookie?, playlistId?, tracks?}`；Cookie 规范化后**仅落库服务端**；曲目 ≤60 首 |
+| GET | `/api/music/playlist?id=&max=` | 拉取歌单曲目（后台导入） |
+| GET | `/api/music/login/status` | 检测 Cookie 登录状态（昵称 / VIP） |
+| GET | `/api/music/user/playlist?uid=` | 登录账号的歌单列表 |
+| GET | `/api/music/search?kw=&limit=` | 搜索单曲 |
+| GET | `/api/music/qr/key` | 生成扫码登录 unikey |
+| GET | `/api/music/qr/create?key=` | 生成二维码（data URL） |
+| GET | `/api/music/qr/check?key=` | 轮询扫码状态；**803 成功时服务端直接把 Cookie 规范化落库**，响应仅 `{code, message}` |
+
+> 硬性安全约束：网易云 Cookie 全程只存在于 Go 服务端（`music_config` 表 + 内存），任何 API 响应、前端代码、浏览器存储中都不出现；前端 `src/lib/music-api.ts` 仅请求同域 `/api/music/*`。
 
 ## 上传（/api/uploads、/api/upload-md）
 

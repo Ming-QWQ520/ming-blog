@@ -3,34 +3,36 @@
 package handler
 
 import (
-	"net/http"
+        "net/http"
 
-	"github.com/labstack/echo/v4"
+        "github.com/labstack/echo/v4"
 
-	"ming-blog/backend/internal/middleware"
-	"ming-blog/backend/internal/resp"
-	"ming-blog/backend/internal/service"
+        "ming-blog/backend/internal/middleware"
+        "ming-blog/backend/internal/resp"
+        "ming-blog/backend/internal/service"
 )
 
 // Handlers 全部业务 Handler 的依赖容器（在 cmd/server/main.go 完成注入）。
 type Handlers struct {
-	Auth         service.AuthSvc
-	Article      service.ArticleSvc
-	Comment      service.CommentSvc
-	Setting      service.SettingSvc
-	Music        service.MusicSvc
-	Upload       service.UploadSvc
-	SecureCookie string // COOKIE_SECURE 模式：auto / on / off
+        Auth         service.AuthSvc
+        Article      service.ArticleSvc
+        Comment      service.CommentSvc
+        Setting      service.SettingSvc
+        Music        service.MusicSvc
+        MusicProxy   service.MusicProxySvc
+        Upload       service.UploadSvc
+        SecureCookie string // COOKIE_SECURE 模式：auto / on / off
 }
 
 // New 构造。
 func New(auth service.AuthSvc, article service.ArticleSvc, comment service.CommentSvc,
-	setting service.SettingSvc, music service.MusicSvc, upload service.UploadSvc, secureCookie string) *Handlers {
-	return &Handlers{
-		Auth: auth, Article: article, Comment: comment,
-		Setting: setting, Music: music, Upload: upload,
-		SecureCookie: secureCookie,
-	}
+        setting service.SettingSvc, music service.MusicSvc, musicProxy service.MusicProxySvc,
+        upload service.UploadSvc, secureCookie string) *Handlers {
+        return &Handlers{
+                Auth: auth, Article: article, Comment: comment,
+                Setting: setting, Music: music, MusicProxy: musicProxy, Upload: upload,
+                SecureCookie: secureCookie,
+        }
 }
 
 // ok 便捷成功响应。
@@ -44,10 +46,10 @@ func fail(c echo.Context, err error) error { return resp.Fail(c, err) }
 
 // session 读取当前管理员会话（RequireAdmin 中间件已保证存在）。
 func (h *Handlers) session(c echo.Context) *service.Session {
-	return middleware.SessionFromContext(c)
+        return middleware.SessionFromContext(c)
 }
 
 // Health 健康检查（供 Docker/systemd 探活）。
 func (h *Handlers) Health(c echo.Context) error {
-	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+        return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }

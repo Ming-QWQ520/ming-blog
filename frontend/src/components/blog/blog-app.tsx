@@ -21,9 +21,16 @@ import {
   Megaphone,
   Monitor,
   Moon,
+  Music2,
+  Pause,
+  Play,
   Quote,
   Search,
+  SkipBack,
+  SkipForward,
   Sun,
+  Volume2,
+  VolumeX,
 } from 'lucide-react'
 import AboutView from '@/components/blog/about-view'
 import ArchiveView from '@/components/blog/archive-view'
@@ -42,7 +49,7 @@ import Lightbox from '@/components/blog/lightbox'
 import { extractHeadings } from '@/lib/toc'
 import { DARK_EVENT, getThemePref, setThemePref, watchTheme, type ThemePref } from '@/lib/theme'
 import { apiFetch, apiFetchSafe } from '@/lib/api-client'
-import { musicStreamUrl } from '@/lib/music-api'
+import { neteaseOuterUrl, resolveSongUrl } from '@/lib/music-api'
 import type { AdminRouteMatch, ArticleList, MusicConfig, RandomArticle, SiteSettings } from '@/types'
 
 // 文章类型复用前后端契约（src/types/index.ts，与 Go DTO 一一对应）
@@ -108,6 +115,14 @@ function fmtDate(iso: string) {
   return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`
 }
 
+// 秒数 → m:ss（音乐面板进度时长显示）
+function fmtMusicTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec <= 0) return '0:00'
+  const m = Math.floor(sec / 60)
+  const s = Math.floor(sec % 60)
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
 // 友链格式：每行「名称|链接」；链接可留空 —— 前台仅展示名称文字，不跳转
 function parseFriends(raw: string | undefined): Friend[] {
   if (!raw) return []
@@ -131,6 +146,56 @@ interface SocialEntry {
 }
 
 // 社交条目解析：social_links JSON（[{label,url,icon}]）优先；为空回退旧版四键（兼容历史数据）。
+// 图标修复：未显式指定 icon 的条目按平台名回填官方内置图标（不再一律显示兑底地球）
+const SOCIAL_ICON_BY_LABEL: Record<string, string> = {
+  github: 'builtin:github',
+  'x / twitter': 'builtin:x',
+  twitter: 'builtin:x',
+  telegram: 'builtin:telegram',
+  tg: 'builtin:telegram',
+  rss: 'builtin:rss',
+  'rss 订阅': 'builtin:rss',
+  邮箱: 'builtin:email',
+  email: 'builtin:email',
+  mail: 'builtin:email',
+  bilibili: 'builtin:bilibili',
+  b站: 'builtin:bilibili',
+  youtube: 'builtin:youtube',
+  instagram: 'builtin:instagram',
+  linkedin: 'builtin:linkedin',
+  微博: 'builtin:weibo',
+  discord: 'builtin:discord',
+  gitlab: 'builtin:gitlab',
+  twitch: 'builtin:twitch',
+  weibo: 'builtin:weibo',
+  steam: 'builtin:steam',
+  douban: 'builtin:douban',
+  豆瓣: 'builtin:douban',
+  抖音: 'builtin:douyin',
+  douyin: 'builtin:douyin',
+  网易云音乐: 'builtin:music',
+  音乐: 'builtin:music',
+  dribbble: 'builtin:dribbble',
+  figma: 'builtin:figma',
+  slack: 'builtin:slack',
+  博客: 'builtin:blog',
+  网站: 'builtin:web',
+  blog: 'builtin:blog',
+  web: 'builtin:web',
+  website: 'builtin:web',
+}
+
+/** 按平台名回填内置图标：精确命中优先，再做包含匹配（大小写不敏感） */
+function fallbackSocialIcon(label: string): string {
+  const l = label.trim().toLowerCase()
+  if (!l) return ''
+  if (SOCIAL_ICON_BY_LABEL[l]) return SOCIAL_ICON_BY_LABEL[l]
+  for (const [name, icon] of Object.entries(SOCIAL_ICON_BY_LABEL)) {
+    if (l.includes(name)) return icon
+  }
+  return ''
+}
+
 // 前台规则：未填链接的条目一律不展示
 function parseSocials(settings: Record<string, string>): SocialEntry[] {
   const raw = (settings.social_links || '').trim()
@@ -141,10 +206,12 @@ function parseSocials(settings: Record<string, string>): SocialEntry[] {
         return arr
           .map((o) => {
             const row = (o ?? {}) as Record<string, unknown>
+            const label = String(row.label ?? '').trim().slice(0, 30)
+            const icon = String(row.icon ?? '').trim().slice(0, 400)
             return {
-              label: String(row.label ?? '').trim().slice(0, 30),
+              label,
               url: String(row.url ?? '').trim().slice(0, 300),
-              icon: String(row.icon ?? '').trim().slice(0, 400),
+              icon: icon || fallbackSocialIcon(label),
             }
           })
           .filter((s) => s.label)
@@ -154,10 +221,10 @@ function parseSocials(settings: Record<string, string>): SocialEntry[] {
     }
   }
   return [
-    { label: 'GitHub', url: (settings.social_github || '').trim(), icon: '' },
-    { label: '邮箱', url: (settings.social_email || '').trim(), icon: '' },
-    { label: 'Bilibili', url: (settings.social_bilibili || '').trim(), icon: '' },
-    { label: 'X / Twitter', url: (settings.social_x || '').trim(), icon: '' },
+    { label: 'GitHub', url: (settings.social_github || '').trim(), icon: 'builtin:github' },
+    { label: '邮箱', url: (settings.social_email || '').trim(), icon: 'builtin:email' },
+    { label: 'Bilibili', url: (settings.social_bilibili || '').trim(), icon: 'builtin:bilibili' },
+    { label: 'X / Twitter', url: (settings.social_x || '').trim(), icon: 'builtin:x' },
   ].filter((s) => s.label)
 }
 
@@ -495,15 +562,15 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
     [settings.search_hot],
   )
 
-  // ============ 音乐播放（Go 仅存网易云 Cookie/歌单配置；前端直连第三方 API 解析播放） ============
+  // ============ 音乐播放（播放逻辑后端化：Go 携 Cookie 代理第三方 API，前端只做渲染） ============
   const [musicTracks, setMusicTracks] = useState<MusicTrack[]>([])
-  // 播放入口（铁律：后端流代理 /api/music/stream/:id —— 直链解析/Cookie 全在 Go 侧）
-  const [audioSrc, setAudioSrc] = useState('')
+  const [audioSrc, setAudioSrc] = useState('') // 当前曲目直链（服务端实时解析，有时效）
   const [musicIdx, setMusicIdx] = useState(0)
   const [musicPlaying, setMusicPlaying] = useState(false)
   const [musicTime, setMusicTime] = useState(0) // 当前播放位置（秒）
   const [musicDur, setMusicDur] = useState(0) // 当前曲目总时长（秒，元数据未载入为 0）
   const [musicNotice, setMusicNotice] = useState('') // 播放失败提示（版权限制/链接失效时明确告知，而非静默跳歌）
+  const [musicPopOpen, setMusicPopOpen] = useState(false) // 方形音乐按键点击后浮现的信息面板
   // 播放模式：列表循环 / 单曲循环 / 随机（localStorage 持久化）
   const [musicMode, setMusicMode] = useState<PlayMode>('list')
   // 音量 0-1 与静音（localStorage 持久化；audio 单例在 volume/muted 变化时同步）
@@ -512,16 +579,22 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
   const musicNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const skipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const musicWrapRef = useRef<HTMLDivElement | null>(null)
   // wantPlayRef 记录「用户想播」意图：手动暂停即取消，出错跳曲/换曲后依它续播
   const wantPlayRef = useRef(false)
   const failStreakRef = useRef(0)
 
-  // 音乐按键固定左下角（与回到顶部按键平行）；历史 music_display=nav/both 配置一律按悬浮球展示
+  // 展示位置：nav 导航栏/灵动岛内 / standalone 独立悬浮球 / both 两者（默认 both）
+  const musicDisplay =
+    settings.music_display === 'nav' || settings.music_display === 'standalone'
+      ? settings.music_display
+      : 'both'
   const musicOn = settings.music_enabled !== 'off' && musicTracks.length > 0
-  const showStandaloneMusic = musicOn
+  const showNavMusic = musicOn && musicDisplay !== 'standalone'
+  const showStandaloneMusic = musicOn && musicDisplay !== 'nav'
   const currentTrack = musicTracks[musicIdx]
 
-  // 音乐基础数据来自 Go（/api/music/config：歌单曲目；响应不含 Cookie —— Cookie 只存服务端）
+  // 音乐基础数据来自 Go（/api/music/config，渲染数据，无 Cookie）：歌单曲目
   useEffect(() => {
     let alive = true
     apiFetchSafe<MusicConfig>('/api/music/config', {}, { hasCookie: false, hasMusicU: false, playlistId: '', tracks: [], updatedAt: '' })
@@ -650,15 +723,28 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
     }
   }, [musicPlaying, currentTrack])
 
-  // 换曲后：audio src 指向后端流代理（直链解析 / VIP Cookie / 外链兜底全部在 Go 侧完成）
+  // 换曲后：实时解析第三方直链（无自建流代理；失败回退网易外链），重置进度并依「想播」意图续播
   // 注：audio 单例只要 musicOn && currentTrack 就常驻（src 可为空），避免
-  // 「audio 未挂载 → src 恒空 → audio 永不挂载」的死锁
+  // 「audio 未挂载 → 不解析直链 → audioSrc 恒空 → audio 永不挂载」的死锁
   useEffect(() => {
     if (!currentTrack) return
     setMusicTime(0)
     setMusicDur(0)
-    if (currentTrack.id) {
-      setAudioSrc(musicStreamUrl(currentTrack.id))
+    let alive = true
+    const songId = currentTrack.id
+    if (songId) {
+      resolveSongUrl(songId)
+        .then((direct) => {
+          if (!alive) return
+          setAudioSrc(direct || neteaseOuterUrl(songId))
+        })
+        .catch(() => {
+          if (!alive) return
+          setAudioSrc(neteaseOuterUrl(songId))
+        })
+    }
+    return () => {
+      alive = false
     }
   }, [currentTrack?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -667,6 +753,18 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
     const a = audioRef.current
     if (a && audioSrc && wantPlayRef.current) void a.play().catch(() => {})
   }, [audioSrc])
+
+  // 信息面板开启时点击面板外区域关闭（面板含播放控制，避免误触页内元素）
+  useEffect(() => {
+    if (!musicPopOpen) return
+    const onDocDown = (e: PointerEvent) => {
+      if (musicWrapRef.current && !musicWrapRef.current.contains(e.target as Node)) {
+        setMusicPopOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', onDocDown)
+    return () => document.removeEventListener('pointerdown', onDocDown)
+  }, [musicPopOpen])
 
   // 播放失败：连跳整张歌单仍全失败则停下提示，否则自动切下一首
   const onAudioError = useCallback(() => {
@@ -684,6 +782,9 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
     }
   }, [musicTracks.length, currentTrack?.name, flashMusicNotice, musicSkip])
 
+  // 进度百分比：音乐信息面板与独立播放器共用
+  const musicPct = musicDur > 0 ? Math.min(100, (musicTime / musicDur) * 100) : 0
+
   // 歌词行点击跳播（独立播放器歌词区）
   const musicSeek = useCallback((sec: number) => {
     const a = audioRef.current
@@ -697,8 +798,139 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
     }
   }, [])
 
+  // ============ 导航音乐：搜索键左侧「音乐灵动岛」胶囊（自适应通栏/岛态尺寸，无方形样式） ============
+  // - 暂停/播放均为胶囊：歌曲封面 + 曲名（无封面仅曲名），播放中追加均衡条；点击浮出信息面板（封面/进度/控制）
+  const renderMusicButton = () => {
+    if (!currentTrack) return null
+    const navModeMeta = PLAY_MODES.find((m) => m.key === musicMode) ?? PLAY_MODES[0]
+    const NavModeIcon = navModeMeta.icon
+
+    const musicPop = musicPopOpen && (
+      <div className="nav-music-pop" role="dialog" aria-label="音乐播放面板">
+        <div className="nav-music-pop-head">
+          {currentTrack.cover ? (
+            <img src={currentTrack.cover} alt="" className="nav-music-pop-cover" draggable={false} />
+          ) : (
+            <span className="nav-music-pop-cover nav-music-pop-cover--empty" aria-hidden>
+              <Music2 size={16} />
+            </span>
+          )}
+          <div className="nav-music-pop-meta">
+            <p className="nav-music-pop-name">{currentTrack.name}</p>
+            <p className="nav-music-pop-artist">{currentTrack.artist || '未知歌手'}</p>
+          </div>
+        </div>
+        <div className="nav-music-pop-progress" aria-hidden>
+          <span style={{ width: `${musicPct}%` }} />
+        </div>
+        <div className="nav-music-pop-times">
+          <span>{fmtMusicTime(musicTime)}</span>
+          <span>{fmtMusicTime(musicDur)}</span>
+        </div>
+        <div className="nav-music-pop-controls">
+          <button
+            onClick={() => musicSkip(-1)}
+            className="nav-music-pop-key"
+            aria-label="上一首"
+            title="上一首"
+          >
+            <SkipBack size={13} aria-hidden />
+          </button>
+          <button
+            onClick={musicToggle}
+            className="nav-music-pop-key nav-music-pop-key--toggle"
+            aria-label={musicPlaying ? '暂停' : '播放'}
+            title={musicPlaying ? '暂停' : '播放'}
+          >
+            {musicPlaying ? <Pause size={14} aria-hidden /> : <Play size={14} aria-hidden />}
+          </button>
+          <button
+            onClick={() => musicSkip(1)}
+            className="nav-music-pop-key"
+            aria-label="下一首"
+            title="下一首"
+          >
+            <SkipForward size={13} aria-hidden />
+          </button>
+        </div>
+        {/* 模式切换 + 音量（紧凑行） */}
+        <div className="nav-music-pop-extra">
+          <button
+            onClick={musicCycleMode}
+            className="nav-music-pop-key nav-music-pop-key--mini"
+            aria-label={`播放模式：${navModeMeta.label}，点击切换`}
+            title={`播放模式：${navModeMeta.label}`}
+          >
+            <NavModeIcon size={11} aria-hidden />
+          </button>
+          <button
+            onClick={() => setMusicMuted((m) => !m)}
+            className="nav-music-pop-key nav-music-pop-key--mini"
+            aria-label={musicMuted ? '取消静音' : '静音'}
+            title={musicMuted ? '取消静音' : '静音'}
+          >
+            {musicMuted || musicVolume === 0 ? <VolumeX size={11} aria-hidden /> : <Volume2 size={11} aria-hidden />}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={musicMuted ? 0 : musicVolume}
+            onChange={(e) => setMusicVolume(Number(e.target.value))}
+            className="music-vol music-vol--pop"
+            style={{ '--vol-fill': `${(musicMuted ? 0 : musicVolume) * 100}%` } as React.CSSProperties}
+            aria-label="音量"
+          />
+        </div>
+        {musicNotice && <p className="nav-music-pop-notice">{musicNotice}</p>}
+      </div>
+    )
+
+    return (
+      <div ref={musicWrapRef} className="nav-music-wrap shrink-0">
+        {/* 音乐灵动岛胶囊：暂停/播放同构（播放中带均衡条），尺寸自适应通栏与岛态 */}
+        <button
+          onClick={() => setMusicPopOpen((v) => !v)}
+          className="island-music-capsule"
+          aria-haspopup="dialog"
+          aria-expanded={musicPopOpen}
+          aria-label={`音乐：${currentTrack.name} — ${currentTrack.artist}`}
+          title={`${currentTrack.name} — ${currentTrack.artist}`}
+        >
+          {/* 灵动岛胶囊：歌曲封面代替音符符号（无封面则仅剩曲名与均衡条） */}
+          {currentTrack.cover ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={currentTrack.cover} alt="" className="capsule-cover" draggable={false} />
+          ) : null}
+          <span className="capsule-main">
+            <span className="capsule-name">{currentTrack.name}</span>
+          </span>
+          {musicPlaying && (
+            <span className="eq-bar eq-bar--mini" aria-hidden>
+              <span />
+              <span />
+              <span />
+            </span>
+          )}
+        </button>
+        {musicPop}
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen flex flex-col">
+      {/* 墨韵滤镜：湍流位移，让墨核/墨环边缘呈宣纸洇墨毛边（.ink-* 元素引用 #ink-roughen） */}
+      <svg aria-hidden focusable="false" className="absolute w-0 h-0 overflow-hidden">
+        <defs>
+          <filter id="ink-roughen" x="-50%" y="-50%" width="200%" height="200%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="2" seed="7" result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="4.5" />
+          </filter>
+        </defs>
+      </svg>
+
       {/* 自定义右键菜单（后台可关） */}
       {settings.rightclick_enabled !== 'off' && (
         <RightClickMenu onSearch={() => setSearchOpen(true)} onRandom={randomArticle} />
@@ -727,54 +959,64 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
       )}
 
       {/* ============ 两态导航栏：顶部通栏黑玻璃（大图从磨砂后透出）⇄ 滚动形变灵动岛
-          左站名 / 中页面跳转（首页·归档·照片墙·关于 居中）/ 右搜索+模式切换；形变动画见 globals.css ============ */}
+          左站名+页面跳转 / 右音乐灵动岛胶囊+搜索+模式切换；形变动画见 globals.css ============ */}
       <header className={`nav-shell ${navScrolled ? 'nav-shell--island' : ''}`}>
-        <div className={`site-nav ${navScrolled ? 'site-nav--island' : ''}`}>
+        <div
+          className={`site-nav ${
+            navScrolled
+              ? `site-nav--island${showNavMusic && musicPlaying ? ' site-nav--music' : ''}`
+              : ''
+          }`}
+        >
           <div className="site-nav-inner">
-            {/* 左：站点名 */}
+            {/* 左：站点名 + 页面跳转（文字链接排版，当前页下划线常亮） */}
             <div className="nav-zone-left">
               <button onClick={goHome} className="nav-brand" title={siteTitle}>
                 <span className="nav-site-name">{siteTitle}</span>
                 <span className="nav-sub">{settings.site_subtitle || ''}</span>
               </button>
+              <nav className="nav-links" aria-label="主导航">
+                <button
+                  onClick={goHome}
+                  aria-current={view.type === 'home' ? 'page' : undefined}
+                  className={`nav-link hover-line ${view.type === 'home' ? 'nav-link-active' : ''}`}
+                >
+                  首页
+                </button>
+                <button
+                  onClick={() => navigate('/archive')}
+                  aria-current={view.type === 'archive' ? 'page' : undefined}
+                  className={`nav-link hover-line ${view.type === 'archive' ? 'nav-link-active' : ''}`}
+                >
+                  归档
+                </button>
+                {photosEnabled && (
+                  <button
+                    onClick={() => navigate('/photos')}
+                    aria-current={view.type === 'photos' ? 'page' : undefined}
+                    className={`nav-link hover-line ${view.type === 'photos' ? 'nav-link-active' : ''}`}
+                  >
+                    照片墙
+                  </button>
+                )}
+                {aboutEnabled && (
+                  <button
+                    onClick={goAbout}
+                    aria-current={view.type === 'about' ? 'page' : undefined}
+                    className={`nav-link hover-line ${view.type === 'about' ? 'nav-link-active' : ''}`}
+                  >
+                    关于
+                  </button>
+                )}
+              </nav>
             </div>
-            {/* 中：页面跳转（文字链接居中排版，当前页下划线常亮） */}
-            <nav className="nav-links" aria-label="主导航">
-              <button
-                onClick={goHome}
-                aria-current={view.type === 'home' ? 'page' : undefined}
-                className={`nav-link hover-line ${view.type === 'home' ? 'nav-link-active' : ''}`}
-              >
-                首页
-              </button>
-              <button
-                onClick={() => navigate('/archive')}
-                aria-current={view.type === 'archive' ? 'page' : undefined}
-                className={`nav-link hover-line ${view.type === 'archive' ? 'nav-link-active' : ''}`}
-              >
-                归档
-              </button>
-              {photosEnabled && (
-                <button
-                  onClick={() => navigate('/photos')}
-                  aria-current={view.type === 'photos' ? 'page' : undefined}
-                  className={`nav-link hover-line ${view.type === 'photos' ? 'nav-link-active' : ''}`}
-                >
-                  照片墙
-                </button>
-              )}
-              {aboutEnabled && (
-                <button
-                  onClick={goAbout}
-                  aria-current={view.type === 'about' ? 'page' : undefined}
-                  className={`nav-link hover-line ${view.type === 'about' ? 'nav-link-active' : ''}`}
-                >
-                  关于
-                </button>
-              )}
-            </nav>
-            {/* 右：搜索 + 模式切换 */}
+            {/* 右：音乐灵动岛胶囊（搜索左侧） + 搜索 + 模式切换 */}
             <div className="nav-zone-right">
+              {showNavMusic && (
+                <div className="nav-zone-music" aria-live="polite">
+                  {renderMusicButton()}
+                </div>
+              )}
               <button
                 onClick={() => setSearchOpen(true)}
                 className="nav-pill"

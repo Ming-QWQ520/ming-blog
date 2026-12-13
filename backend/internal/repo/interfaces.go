@@ -19,7 +19,6 @@ type UserRepo interface {
 	FindByID(ctx context.Context, id string) (*model.User, error)
 	Create(ctx context.Context, u *model.User) error
 	Update(ctx context.Context, u *model.User) error
-	DeleteAll(ctx context.Context) error // 首登重置（FIRST_LOGIN=0）：清空管理员表
 }
 
 // ArticleQuery 文章列表查询条件（Service 层聚合后传入）。

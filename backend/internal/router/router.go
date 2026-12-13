@@ -90,24 +90,21 @@ func New(h *handler.Handlers, cfg *config.Config) *echo.Echo {
         api.GET("/github-config", h.GetGithubConfig, middleware.RequireAdmin(h.Auth))
         api.PUT("/github-config", h.SaveGithubConfig, middleware.RequireAdmin(h.Auth))
 
-        // ---------- 音乐（全部第三方 API 代理；Cookie 只存服务端，绝不下发前端） ----------
-        music := api.Group("/music")
-        music.GET("/config", h.GetMusicConfig)
-        music.PUT("/config", h.SaveMusicConfig, middleware.RequireAdmin(h.Auth))
-        // 前台播放 / 歌词（公开，限流）：<audio> 指向 /api/music/stream/:id，Go 解析直链后 302
-        music.GET("/lyric", h.MusicLyric, middleware.RateLimit("mlyric", time.Minute, 60))
-        music.GET("/stream/:id", h.MusicStream, middleware.RateLimit("mstream", time.Minute, 90))
-        // 登录状态与账号歌单（后台配置用，需登录）
-        music.GET("/login-status", h.MusicLoginStatus, middleware.RequireAdmin(h.Auth))
-        music.GET("/user-playlists", h.MusicUserPlaylists, middleware.RequireAdmin(h.Auth))
-        music.GET("/playlist", h.MusicPlaylist, middleware.RequireAdmin(h.Auth))
-        music.GET("/search", h.MusicSearch, middleware.RequireAdmin(h.Auth),
-                middleware.RateLimit("msearch", time.Minute, 30))
-        // 扫码登录：key 生成 / 二维码 / 轮询（803 时 Go 直接落库 Cookie）
-        music.GET("/qr/key", h.MusicQrKey, middleware.RequireAdmin(h.Auth))
-        music.GET("/qr/create", h.MusicQrCreate, middleware.RequireAdmin(h.Auth))
-        music.GET("/qr/check", h.MusicQrCheck, middleware.RequireAdmin(h.Auth),
-                middleware.RateLimit("mqr", time.Minute, 120))
+        // ---------- 音乐（播放逻辑后端化：Cookie 只存服务端，前端仅拿渲染数据） ----------
+        api.GET("/music/config", h.GetMusicConfig)
+        api.PUT("/music/config", h.SaveMusicConfig, middleware.RequireAdmin(h.Auth))
+        // 公开：前台播放器渲染数据
+        api.GET("/music/song", h.MusicSongURL)   // 单曲直链（服务端解析，带时效）
+        api.GET("/music/lyric", h.MusicLyric)   // 歌词（yrc / lrc / tlyric）
+        // 管理端：后台配置（歌单导入 / 登录状态 / 用户歌单 / 搜索 / 扫码登录）
+        musicAdmin := api.Group("/music", middleware.RequireAdmin(h.Auth))
+        musicAdmin.GET("/playlist", h.MusicPlaylistTracks)
+        musicAdmin.GET("/login/status", h.MusicLoginStatus)
+        musicAdmin.GET("/user/playlist", h.MusicUserPlaylists)
+        musicAdmin.GET("/search", h.MusicSearch)
+        musicAdmin.GET("/qr/key", h.MusicQRKey)
+        musicAdmin.GET("/qr/create", h.MusicQRImage)
+        musicAdmin.GET("/qr/check", h.MusicQRCheck)
 
         // ---------- 图片上传 ----------
         api.GET("/uploads", h.ListUploads)
