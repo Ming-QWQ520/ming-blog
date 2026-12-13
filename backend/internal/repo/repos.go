@@ -66,6 +66,10 @@ func (r *userRepo) Update(ctx context.Context, u *model.User) error {
 	return r.db.WithContext(ctx).Save(u).Error
 }
 
+func (r *userRepo) DeleteAll(ctx context.Context) error {
+	return r.db.WithContext(ctx).Exec("DELETE FROM users").Error
+}
+
 // ========== ArticleMetaRepo ==========
 
 type articleRepo struct{ db *gorm.DB }

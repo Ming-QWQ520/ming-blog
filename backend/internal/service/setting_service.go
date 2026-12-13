@@ -28,8 +28,8 @@ var SiteKeys = []string{
 	"notfound_text", "notfound_code", "notfound_title", "notfound_hint", "notfound_button", "notfound_logo",
 	// 交互功能
 	"rightclick_enabled", "backtop_enabled", "progress_enabled", "search_placeholder", "search_hot",
-	// 趣味互动（Konami 秘技与点击墨圈已下线，历史键不再收发）
-	"quotes_enabled", "quotes", "title_away_text",
+	// 彩蛋玩法
+	"quotes_enabled", "quotes", "egg_konami_enabled", "egg_konami_text", "click_effect_enabled", "title_away_text",
 	// 社交
 	"social_links", "social_display", "social_github", "social_email", "social_bilibili", "social_x",
 	// 页脚
@@ -65,7 +65,7 @@ var Limits = map[string]int{
 	"social_links": 4000, "footer_links": 2000, "about_title": 60, "about_quote": 200,
 	"about_avatar": 500, "about_intro": 6000, "about_stack_title": 40, "about_skills": 3000,
 	"about_timezone": 60, "about_timeline_title": 40, "about_timeline": 4000, "author_github": 60,
-	"quotes": 2000, "title_away_text": 60, "friends_title": 100,
+	"quotes": 2000, "egg_konami_text": 200, "title_away_text": 60, "friends_title": 100,
 	"hero_cta": 40, "hero_label_mode": 20, "icp_number": 100, "like_enabled": 3,
 	"music_enabled": 3, "music_display": 12, "photos_enabled": 3, "photos_data": 60000,
 }

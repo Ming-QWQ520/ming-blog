@@ -1,10 +1,10 @@
 'use client'
 
 /**
- * 管理后台：登录 / 首次部署引导创建管理员，进入控制台
- * 重构后的控制台外壳：品牌侧边栏（徽标 + 分组导航 + 用户卡）+ 粘性页头（当前页标题与动作）+ 内容区
- * 仪表盘：统计磁贴 / 快捷入口 / 最近文章与评论双栏；内容页：文章管理 / 写文章 / 评论管理
- * 站点设置由 AdminSettings 提供 13 个分组页面，侧边栏直达
+ * 管理后台：登录（账号 ming / 123456，首次登录后请在设置中修改），进入后台
+ * 侧边栏扁平分组导航：总览（仪表盘）· 内容（文章管理/写文章/评论管理）· 站点设置（11 个独立页面）
+ * 每个功能一个页面：侧边栏直接切换，设置项不再二次嵌套
+ * 外壳：黑底侧边栏导航 + 内容区；登录页硬阴影卡片
  */
 import { useCallback, useEffect, useState } from 'react'
 import {
@@ -14,6 +14,7 @@ import {
   CircleUserRound,
   Eye,
   EyeOff,
+  FileQuestion,
   FileText,
   Images,
   KeyRound,
@@ -24,8 +25,10 @@ import {
   LockKeyhole,
   LogOut,
   MessageSquare,
+  Music,
   Pencil,
   Search,
+  Settings2,
   SquarePen,
   Trash2,
 } from 'lucide-react'
@@ -85,14 +88,6 @@ const NAV_GROUPS: { key: string; label: string; items: { key: Tab; label: string
   },
 ]
 
-/** 当前页标题元信息（内容区顶部粘性页头用；设置分组由 SECTIONS 提供） */
-const PAGE_META: Partial<Record<Tab, { title: string; en: string }>> = {
-  dashboard: { title: '仪表盘', en: 'DASHBOARD' },
-  list: { title: '文章管理', en: 'ARTICLES' },
-  editor: { title: '写文章', en: 'EDITOR' },
-  comments: { title: '评论管理', en: 'COMMENTS' },
-}
-
 function fmtDate(iso: string) {
   const d = new Date(iso)
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`
@@ -129,22 +124,23 @@ function Dashboard({
   const categories = new Set(articles.map((a) => a.category || '未分类')).size
   const statDays = daysSince(settings.site_established)
 
-  const stats: { label: string; en: string; value: string; icon: typeof FileText; cls: string }[] = [
-    { label: '文章总数', en: 'POSTS', value: String(articles.length), icon: FileText, cls: 'border-r border-b md:border-b' },
-    { label: '已发布', en: 'PUBLISHED', value: String(published), icon: Eye, cls: 'border-b md:border-r md:border-b-0' },
-    { label: '草稿', en: 'DRAFTS', value: String(drafts), icon: FileText, cls: 'md:border-r' },
-    { label: '评论', en: 'COMMENTS', value: String(comments.length), icon: MessageSquare, cls: 'border-t md:border-t-0 md:border-l' },
-    { label: '分类', en: 'CATEGORIES', value: String(categories), icon: Layers, cls: 'border-r border-t' },
-    { label: '建站天数', en: 'DAYS', value: statDays !== null ? String(statDays) : '—', icon: CalendarDays, cls: 'border-t' },
+  const stats: { label: string; en: string; value: string; cls: string; icon: typeof FileText }[] = [
+    { label: '文章总数', en: 'POSTS', value: String(articles.length), cls: 'border-r border-b', icon: FileText },
+    { label: '已发布', en: 'PUBLISHED', value: String(published), cls: 'border-b md:border-r', icon: Eye },
+    { label: '草稿箱', en: 'DRAFTS', value: String(drafts), cls: 'border-b md:border-r-0', icon: FileQuestion },
+    { label: '评论', en: 'COMMENTS', value: String(comments.length), cls: 'border-b md:border-b-0 md:border-r', icon: MessageSquare },
+    { label: '分类', en: 'CATEGORIES', value: String(categories), cls: 'border-r', icon: Layers },
+    { label: '建站天数', en: 'DAYS', value: statDays !== null ? String(statDays) : '—', cls: '', icon: CalendarDays },
   ]
 
   const quickActions: { tab: Tab; label: string; icon: typeof FileText; primary?: boolean }[] = [
     { tab: 'editor', label: '写文章', icon: SquarePen, primary: true },
-    { tab: 'list', label: '文章管理', icon: FileText },
     { tab: 'comments', label: '评论管理', icon: MessageSquare },
+    { tab: 'basic', label: '基础信息', icon: Settings2 },
     { tab: 'hero', label: '首页大图', icon: Images },
+    { tab: 'photos', label: '照片墙', icon: Images },
+    { tab: 'music', label: '音乐播放', icon: Music },
     { tab: 'social', label: '社交链接', icon: Link2 },
-    { tab: 'basic', label: '基础信息', icon: CircleUserRound },
   ]
 
   return (
@@ -154,27 +150,27 @@ function Dashboard({
         <p className="bw-label">DASHBOARD · {siteTitle}</p>
       </div>
 
-      {/* 统计磁贴：图标 + 数值，整块 hover 反转 */}
-      <div className="grid grid-cols-2 md:grid-cols-3 border border-foreground">
+      {/* 统计磁贴：图标 + 数值 + 标签，hover 轻浮 */}
+      <div className="grid grid-cols-2 md:grid-cols-3 border border-foreground bg-card">
         {stats.map((s) => (
-          <div
+          <button
             key={s.en}
-            className={`bw-invert group p-5 border-foreground flex items-center gap-4 hover:bg-foreground/5 ${s.cls}`}
+            onClick={() => onGo(s.en === 'COMMENTS' ? 'comments' : 'list')}
+            className={`group text-left p-5 border-foreground transition-colors hover:bg-foreground hover:text-background ${s.cls}`}
+            aria-label={`查看${s.label}`}
           >
-            <span className="border border-foreground/40 w-10 h-10 shrink-0 flex items-center justify-center transition-colors group-hover:border-foreground">
-              <s.icon size={16} aria-hidden />
-            </span>
-            <div className="min-w-0">
-              <p className="text-3xl font-black tabular-nums leading-none">{s.value}</p>
-              <p className="bw-label mt-1.5 truncate">
-                {s.label} / {s.en}
-              </p>
-            </div>
-          </div>
+            <p className="flex items-center justify-between">
+              <span className="text-3xl font-black tabular-nums leading-none">{s.value}</span>
+              <s.icon size={16} className="opacity-40 group-hover:opacity-90" aria-hidden />
+            </p>
+            <p className="bw-label mt-2 group-hover:!text-background/70">
+              {s.label} / {s.en}
+            </p>
+          </button>
         ))}
       </div>
 
-      {/* 快捷入口：图标 + 文字 */}
+      {/* 快捷入口 */}
       <div className="mt-8">
         <p className="bw-label mb-3">快捷入口 / QUICK ACTIONS</p>
         <div className="flex flex-wrap gap-2">
@@ -182,7 +178,7 @@ function Dashboard({
             <button
               key={q.tab}
               onClick={() => onGo(q.tab)}
-              className={`bw-invert border border-foreground px-4 py-2.5 text-sm font-mono flex items-center gap-2 ${
+              className={`bw-invert border border-foreground px-4 py-2 text-sm font-mono flex items-center gap-2 ${
                 q.primary ? 'bg-foreground text-background' : ''
               }`}
             >
@@ -194,15 +190,14 @@ function Dashboard({
         </div>
       </div>
 
-      {/* 最近文章 / 最近评论双栏 */}
-      <div className="grid lg:grid-cols-2 gap-6 mt-8">
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <p className="bw-label">最近文章 / RECENT</p>
-            <button onClick={() => onGo('list')} className="bw-label hover:underline underline-offset-4">
-              查看全部 →
-            </button>
-          </div>
+      {/* 最近文章 */}
+      <div className="mt-8">
+        <div className="flex items-center justify-between mb-3">
+          <p className="bw-label">最近文章 / RECENT</p>
+          <button onClick={() => onGo('list')} className="bw-label hover:underline underline-offset-4">
+            查看全部 →
+          </button>
+        </div>
         {articles.length === 0 ? (
           <div className="border border-dashed border-input py-12 text-center">
             <p className="font-mono text-sm text-muted-foreground">
@@ -236,40 +231,6 @@ function Dashboard({
             ))}
           </div>
         )}
-        </div>
-
-        {/* 最近评论 */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <p className="bw-label">最近评论 / COMMENTS</p>
-            <button onClick={() => onGo('comments')} className="bw-label hover:underline underline-offset-4">
-              查看全部 →
-            </button>
-          </div>
-          {comments.length === 0 ? (
-            <div className="border border-dashed border-input py-12 text-center">
-              <p className="font-mono text-sm text-muted-foreground">还没有评论。</p>
-            </div>
-          ) : (
-            <div className="border border-foreground divide-y divide-input">
-              {comments.slice(0, 5).map((c) => (
-                <div key={c.id} className="px-4 py-3 hover:bg-muted/50 transition-colors">
-                  <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <span className="text-sm font-bold truncate">{c.author}</span>
-                    {c.githubLogin && (
-                      <span className="flex items-center gap-1 border border-foreground px-1.5 py-0.5 font-mono text-[10px] tracking-wider">
-                        <BrandIcon src="/icons/github.svg" size={9} /> {c.githubLogin}
-                      </span>
-                    )}
-                    <span className="bw-label">{fmtDate(c.createdAt)}</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">{c.content}</p>
-                  <p className="bw-label mt-1 normal-case">《{c.articleTitle}》</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
     </div>
   )
@@ -516,32 +477,22 @@ export default function Admin({ settings, onSettingsSaved, onExit }: Props) {
     )
   }
 
-  // ---- 已登录：重构后的控制台外壳（分组侧栏 + 粘性页头 + 内容区） ----
+  // ---- 已登录：侧边栏外壳（扁平分组导航） ----
   const siteTitle = settings.site_title || 'MING·志'
   const publishedCount = articles.filter((a) => a.published).length
 
-  // 当前页元信息：内容页取 PAGE_META，设置分组取 SECTIONS
-  const sectionMeta = SECTIONS.find((s) => s.key === (tab as SectionKey))
-  const pageMeta =
-    PAGE_META[tab] ??
-    (sectionMeta ? { title: sectionMeta.label, en: sectionMeta.en, icon: sectionMeta.icon } : null)
-
   return (
     <div className="flex flex-col md:flex-row min-h-[calc(100vh-148px)] border-b border-foreground">
-      {/* ============ 侧边栏（移动端横条 / 桌面端竖栏）— 品牌区 + 分组导航 + 用户卡 ============ */}
-      <aside className="bg-muted text-foreground w-full md:w-60 shrink-0 flex flex-col sticky top-[57px] z-40 md:top-[57px] md:self-start md:max-h-[calc(100vh-57px)] md:overflow-y-auto border-b md:border-b-0 border-r border-foreground">
-        {/* 品牌区：方形徽标 + 控制台名 */}
+      {/* 侧边栏（移动端横条 / 桌面端竖栏）— 面板色跟随深浅主题 */}
+      <aside className="bg-muted text-foreground w-full md:w-56 shrink-0 flex flex-col md:flex-col sticky top-[57px] z-40 md:top-[57px] md:self-start md:max-h-[calc(100vh-57px)] md:overflow-y-auto border-b md:border-b-0 border-r border-foreground">
         <div className="hidden md:flex items-center gap-3 px-5 py-5 border-b border-foreground/10">
-          <span
-            aria-hidden
-            className="w-9 h-9 border border-foreground bg-foreground text-background flex items-center justify-center text-lg font-black shrink-0 select-none"
-          >
+          <span className="w-10 h-10 bg-foreground text-background flex items-center justify-center text-lg font-black shrink-0">
             {siteTitle.charAt(0).toUpperCase()}
           </span>
-          <div className="min-w-0">
-            <p className="bw-label">ADMIN CONSOLE</p>
-            <p className="text-sm font-black mt-0.5 truncate">{siteTitle}</p>
-          </div>
+          <span className="min-w-0">
+            <span className="bw-label block">ADMIN CONSOLE</span>
+            <span className="text-base font-black mt-0.5 truncate block">{siteTitle}</span>
+          </span>
         </div>
         <nav
           className="flex md:flex-col flex-row overflow-x-auto md:overflow-y-auto md:overflow-x-hidden md:py-3 md:px-3"
@@ -550,19 +501,19 @@ export default function Admin({ settings, onSettingsSaved, onExit }: Props) {
           {NAV_GROUPS.map((g) => (
             // display:contents 让分组标题与按钮在导航内平铺布局（桌面竖排 / 移动横滚）
             <div key={g.key} className="contents">
-              <p className="hidden md:block bw-label px-2 pt-3 pb-1.5">{g.label}</p>
+              <p className="hidden md:block bw-label px-1.5 pt-3 pb-1.5 border-b border-foreground/5">{g.label}</p>
               {g.items.map((n) => (
                 <button
                   key={n.key}
                   onClick={() => setTab(n.key)}
                   aria-current={tab === n.key ? 'page' : undefined}
-                  className={`group flex items-center gap-2.5 px-3.5 md:px-3 py-2.5 md:my-px text-sm font-mono whitespace-nowrap border-l-2 transition-colors ${
+                  className={`relative flex items-center gap-2.5 px-4 md:px-4 py-3 text-sm font-mono whitespace-nowrap transition-colors ${
                     tab === n.key
-                      ? 'border-foreground bg-foreground text-background font-bold'
-                      : 'border-transparent hover:bg-foreground/10'
+                      ? 'bg-foreground text-background font-bold'
+                      : 'hover:bg-foreground/10'
                   }`}
                 >
-                  <n.icon size={15} aria-hidden className={tab === n.key ? '' : 'opacity-75'} />
+                  <n.icon size={15} aria-hidden />
                   {n.label}
                   {n.key === 'list' && articles.length > 0 && (
                     <span
@@ -599,86 +550,34 @@ export default function Admin({ settings, onSettingsSaved, onExit }: Props) {
             </button>
           </div>
         </nav>
-        {/* 桌面端：底部用户卡 */}
-        <div className="hidden md:block mt-auto px-4 py-4 border-t border-foreground/10 space-y-3">
+        {/* 桌面端：底部用户区（身份块 + 统计 + 操作） */}
+        <div className="hidden md:block mt-auto px-5 py-5 border-t border-foreground/10 space-y-3">
           <div className="flex items-center gap-2.5">
-            <span
-              aria-hidden
-              className="w-9 h-9 border border-foreground bg-background flex items-center justify-center text-sm font-black shrink-0 select-none"
-            >
-              {(username || 'M').charAt(0).toUpperCase()}
+            <span className="w-9 h-9 border border-foreground flex items-center justify-center font-mono text-sm shrink-0" aria-hidden>
+              {(username || '?').charAt(0).toUpperCase()}
             </span>
-            <div className="min-w-0">
-              <p className="text-sm font-bold truncate">@{username || '...'}</p>
-              <p className="bw-label">已发布 {publishedCount} / {articles.length} 篇</p>
-            </div>
-            <button
-              onClick={logout}
-              aria-label="退出登录"
-              title="退出登录"
-              className="bw-invert ml-auto w-8 h-8 border border-foreground/40 flex items-center justify-center shrink-0"
-            >
-              <LogOut size={14} aria-hidden />
-            </button>
+            <span className="min-w-0">
+              <span className="font-mono text-sm block truncate">@{username || '...'}</span>
+              <span className="bw-label">已发布 {publishedCount} / {articles.length} 篇</span>
+            </span>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={onExit}
-              className="bw-invert border border-foreground/40 px-2 py-2 text-xs font-mono flex items-center justify-center gap-1.5"
-            >
-              <ArrowLeft size={12} aria-hidden /> 前台
-            </button>
-            <button
-              onClick={logout}
-              className="bw-invert border border-foreground/40 px-2 py-2 text-xs font-mono flex items-center justify-center gap-1.5"
-            >
-              <LogOut size={12} aria-hidden /> 退出
-            </button>
-          </div>
+          <button
+            onClick={logout}
+            className="bw-invert w-full border border-foreground/40 px-3 py-2 text-xs font-mono flex items-center justify-center gap-2"
+          >
+            <LogOut size={13} aria-hidden /> 退出登录
+          </button>
+          <button
+            onClick={onExit}
+            className="bw-invert w-full border border-foreground/40 px-3 py-2 text-xs font-mono flex items-center justify-center gap-2"
+          >
+            <ArrowLeft size={13} aria-hidden /> 返回前台
+          </button>
         </div>
       </aside>
 
-      {/* ============ 内容区：粘性页头（标题 + 动作）+ 页面内容 ============ */}
+      {/* 内容区 */}
       <main className="flex-1 min-w-0 px-6 md:px-10 py-8 md:py-10">
-        {/* 粘性页头：内容页（文章管理/评论管理）统一标题与动作；设置各页有卡片自带头，跳过 */}
-        {(tab === 'list' || tab === 'comments') && pageMeta && (() => {
-          const Icon = 'icon' in pageMeta ? (pageMeta as { icon: typeof FileText }).icon : undefined
-          const extra = tab === 'list' ? ` · ${articles.length} 篇` : tab === 'comments' ? ` · ${comments.length} 条` : ''
-          return (
-            <div className="sticky top-[57px] z-30 -mx-6 md:-mx-10 mb-7 px-6 md:px-10 py-3.5 bg-background/95 backdrop-blur-sm border-b border-input">
-              <div className="flex flex-wrap items-center gap-3.5">
-                {Icon && (
-                  <span className="border border-foreground w-9 h-9 flex items-center justify-center shrink-0">
-                    <Icon size={16} aria-hidden />
-                  </span>
-                )}
-                <div className="min-w-0">
-                  <h1 className="text-xl md:text-2xl font-black tracking-tight leading-none">{pageMeta.title}</h1>
-                  <p className="bw-label mt-1.5">{pageMeta.en}{extra}</p>
-                </div>
-                <div className="ml-auto flex items-center gap-2">
-                  {tab === 'list' && (
-                    <button
-                      onClick={() => {
-                        setEditing(EMPTY_ARTICLE)
-                        setTab('editor')
-                      }}
-                      className="bw-invert border border-foreground bg-foreground text-background px-3.5 py-1.5 text-xs font-mono flex items-center gap-1.5"
-                    >
-                      <SquarePen size={12} aria-hidden /> 写文章
-                    </button>
-                  )}
-                  <button
-                    onClick={onExit}
-                    className="bw-invert border border-foreground px-3.5 py-1.5 text-xs font-mono flex items-center gap-1.5"
-                  >
-                    <ArrowLeft size={12} aria-hidden /> 前台
-                  </button>
-                </div>
-              </div>
-            </div>
-          )
-        })()}
         <div className="max-w-4xl">
           {tab === 'dashboard' && (
             <Dashboard
@@ -705,7 +604,21 @@ export default function Admin({ settings, onSettingsSaved, onExit }: Props) {
             )
             return (
             <div>
-              {/* 搜索与状态筛选（页头标题与「写文章」入口由外壳粘性页头统一渲染） */}
+              <div className="flex items-center justify-between mb-6">
+                <h1 className="text-2xl font-black tracking-tight">
+                  文章管理 <span className="bw-label ml-3">{filteredArticles.length} 篇</span>
+                </h1>
+                <button
+                  onClick={() => {
+                    setEditing(EMPTY_ARTICLE)
+                    setTab('editor')
+                  }}
+                  className="bw-invert border border-foreground bg-foreground text-background px-4 py-2 text-sm font-mono flex items-center gap-2"
+                >
+                  <SquarePen size={14} aria-hidden /> 写文章
+                </button>
+              </div>
+              {/* 搜索与状态筛选 */}
               <div className="flex flex-wrap items-center gap-2 mb-6">
                 <div className="flex items-stretch border border-input focus-within:border-foreground transition-colors w-full sm:w-72">
                   <span className="px-3 flex items-center border-r border-input bg-muted/50 text-muted-foreground shrink-0" aria-hidden>
@@ -742,7 +655,6 @@ export default function Admin({ settings, onSettingsSaved, onExit }: Props) {
                     </button>
                   ))}
                 </div>
-                <span className="bw-label ml-auto">{filteredArticles.length} / {articles.length} 篇</span>
               </div>
               {loading && <p className="bw-label">加载中…</p>}
               {!loading && articles.length === 0 && (
@@ -840,8 +752,10 @@ export default function Admin({ settings, onSettingsSaved, onExit }: Props) {
             )
             return (
               <div>
-                {/* 搜索栏（页头标题由外壳粘性页头统一渲染） */}
-                <div className="flex flex-wrap items-center justify-end gap-4 mb-6">
+                <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+                  <h1 className="text-2xl font-black tracking-tight">
+                    评论管理 <span className="bw-label ml-3">{filteredComments.length} 条</span>
+                  </h1>
                   <div className="flex items-stretch border border-input focus-within:border-foreground transition-colors w-full sm:w-72">
                     <span
                       className="px-3 flex items-center border-r border-input bg-muted/50 text-muted-foreground shrink-0"
@@ -866,7 +780,6 @@ export default function Admin({ settings, onSettingsSaved, onExit }: Props) {
                       </button>
                     )}
                   </div>
-                  <span className="bw-label">{filteredComments.length} / {comments.length} 条</span>
                 </div>
                 {commentsLoading && <p className="bw-label">加载中…</p>}
                 {!commentsLoading && comments.length === 0 && (
@@ -903,7 +816,7 @@ export default function Admin({ settings, onSettingsSaved, onExit }: Props) {
                           <span className="text-sm font-bold">{c.author}</span>
                           {c.githubLogin && (
                             <span className="flex items-center gap-1 border border-foreground px-1.5 py-0.5 font-mono text-[10px] tracking-wider">
-                              <BrandIcon src="/icons/github.svg" size={9} /> {c.githubLogin}
+                              <BrandIcon name="github" size={9} /> {c.githubLogin}
                             </span>
                           )}
                           <span className="font-mono text-[11px] text-muted-foreground tabular-nums">

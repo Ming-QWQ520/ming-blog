@@ -1,14 +1,15 @@
 'use client'
 
 /**
- * 独立悬浮音乐播放器（后台 music_display = standalone / both 时显示）：
- * - 折叠态：左下角方形黑白悬浮球（黑描边 + 主题底色，无阴影），中心为碟片符号（播放中旋转，不显示歌曲封面）
+ * 独立悬浮音乐播放器（固定左下角，与「回到顶部」按键平行）：
+ * - 折叠态：方形黑白悬浮球（黑描边 + 主题底色，与回顶键同规格 40px），中心为歌曲封面
+ *   （无封面回退碟片符号；播放中旋转），不用音符符号
  * - hover 悬浮球：上方浮现歌曲信息卡（方形封面 + 曲名 · 歌手），移开即收起
- * - 展开态：黑白描边卡片 = 封面 + 曲名·歌手 + 歌词/歌单双标签页（yrc 逐字擦除 / lrc 逐行高亮 / 曲目列表）
+ * - 展开态：黑白描边卡片 = 封面 + 曲名·歌手 + 歌词/歌单双标签页（yrc 逐字擦除 / lrc 整行擦除 / 曲目列表）
  *   + 可点击进度条（拖动跳播）+ 控制（上一首/播放/下一首/播放模式）+ 音量（静音 + 滑杆）
  * - 开 / 关带缩放浮入浮出动画（280ms，弹性曲线，左下角为变换原点）
- * 歌词：lib/music-api.ts 直连第三方 API 拉取；有 yrc 用逐字擦除（CSS 动画驱动），
- * 无 yrc 时逐行高亮显示（禁止用代码绘制逐字效果）。音频引擎在 blog-app.tsx（audio 单例），本组件为纯展示 + 控制面。
+ * 歌词：经后端代理 /api/music/lyric 拉取（有 yrc 强制 yrc，无则回退 lrc）；逐字擦除由 CSS 动画驱动。
+ * 播放与全部音乐逻辑在 Go 后端（/api/music/stream/:id），前端只做渲染；Cookie 永不出服务端。
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Disc3, ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
@@ -41,8 +42,6 @@ type Props = {
   time: number
   dur: number
   notice: string
-  /** 网易云 Cookie（Go 提供，第三方歌词接口用） */
-  cookie?: string
   /** 全部曲目（歌单面板） */
   tracks: MusicTrack[]
   /** 当前曲目下标 */
@@ -82,7 +81,6 @@ export default function StandaloneMusic({
   time,
   dur,
   notice,
-  cookie,
   tracks,
   trackIdx,
   volume,
@@ -175,7 +173,7 @@ export default function StandaloneMusic({
     }
     let alive = true
     setLyrics({ lines: [], mode: 'none' })
-    fetchLyric(id, cookie ?? '')
+    fetchLyric(id)
       .then((d) => {
         if (!alive) return
         const parsed = buildLyrics({ yrc: d.yrc, lrc: d.lrc, tlyric: d.tlyric })
@@ -244,15 +242,25 @@ export default function StandaloneMusic({
 
   const hasLyrics = lyrics.mode !== 'none' && lyrics.lines.length > 0
 
-  // 逐字 span 参数：仅 yrc 模式（行内带 words）才启用逐字擦除；lrc 整行高亮显示，不用代码绘制
+  // 逐字 span 参数：yrc 每字一个 span；lrc 整行一个 span（dur = 行长，delay = 已唱偏移）
   const wordsOf = useMemo(() => {
-    if (!activeLine || !activeLine.words || activeLine.words.length === 0) return []
+    if (!activeLine) return []
     const now = audioTime(time)
-    return activeLine.words.map((w) => ({
-      text: w.text,
-      dur: Math.max(0, w.duration) * 1000,
-      delay: -(now - w.start) * 1000,
-    }))
+    if (activeLine.words && activeLine.words.length > 0) {
+      return activeLine.words.map((w) => ({
+        text: w.text,
+        dur: Math.max(0, w.duration) * 1000,
+        delay: -(now - w.start) * 1000,
+      }))
+    }
+    // lrc 整行擦除
+    return [
+      {
+        text: activeLine.text,
+        dur: Math.max(400, (activeLine.end - activeLine.time) * 1000),
+        delay: -(now - activeLine.time) * 1000,
+      },
+    ]
   }, [activeLine, lineEpoch]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const modeMeta = PLAY_MODES.find((m) => m.key === mode) ?? PLAY_MODES[0]
@@ -261,7 +269,7 @@ export default function StandaloneMusic({
 
   return (
     <>
-      {/* 折叠态：方形悬浮球（碟片符号旋转；hover 上方浮现歌曲信息卡） */}
+      {/* 折叠态：方形悬浮球（中心为歌曲封面，无封面回退碟片符号；hover 上方浮现歌曲信息卡） */}
       <button
         onClick={open ? closePanel : openPanel}
         className={`music-ball ${open ? 'music-ball--open' : ''}`}
@@ -269,12 +277,22 @@ export default function StandaloneMusic({
         aria-expanded={open}
         title={`${track.name} — ${track.artist}`}
       >
-        <Disc3
-          size={22}
-          strokeWidth={1.5}
-          className={`disc-icon ${playing && !open ? 'disc-icon--spin' : ''}`}
-          aria-hidden
-        />
+        {track.cover ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={track.cover}
+            alt=""
+            draggable={false}
+            className={`music-ball-cover ${playing && !open ? 'disc-icon--spin' : ''}`}
+          />
+        ) : (
+          <Disc3
+            size={22}
+            strokeWidth={1.5}
+            className={`disc-icon ${playing && !open ? 'disc-icon--spin' : ''}`}
+            aria-hidden
+          />
+        )}
         {/* hover 信息卡：方形封面 + 曲名 · 歌手（悬浮球上方浮现） */}
         <span className="music-ball-pop" role="presentation">
           {track.cover ? (
@@ -384,23 +402,18 @@ export default function StandaloneMusic({
                         title="点击跳转到该句"
                       >
                         {isActive ? (
-                          l.words && l.words.length > 0 ? (
-                            /* yrc 逐字擦除：行激活时一次性写入每字时长/延迟，之后纯 CSS 驱动（key 含 epoch 保证 seek 重对齐） */
-                            <span className="lyric-text yrc-wipe">
-                              {wordsOf.map((w, wi) => (
-                                <span
-                                  key={`${lineEpoch}-${wi}`}
-                                  className="yrc-word"
-                                  style={{ '--yrc-word-dur': `${w.dur}ms`, '--yrc-word-delay': `${w.delay}ms` } as React.CSSProperties}
-                                >
-                                  {w.text}
-                                </span>
-                              ))}
-                            </span>
-                          ) : (
-                            /* 无逐字歌词（lrc）：活动行整行高亮，逐行显示，不用代码绘制逐字效果 */
-                            <span className="lyric-text">{l.text}</span>
-                          )
+                          /* 逐字擦除：行激活时一次性写入每字时长/延迟，之后纯 CSS 驱动（key 含 epoch 保证 seek 重对齐） */
+                          <span className="lyric-text yrc-wipe">
+                            {wordsOf.map((w, wi) => (
+                              <span
+                                key={`${lineEpoch}-${wi}`}
+                                className="yrc-word"
+                                style={{ '--yrc-word-dur': `${w.dur}ms`, '--yrc-word-delay': `${w.delay}ms` } as React.CSSProperties}
+                              >
+                                {w.text}
+                              </span>
+                            ))}
+                          </span>
                         ) : (
                           <span className="lyric-text">{l.text}</span>
                         )}

@@ -91,15 +91,24 @@ updatedAt: 2026-11-08T08:09:06.048266032Z
 | GET | `/api/github-config` | ✅ | `{clientId, hasSecret, callbackUrl}`（secret 永不回传） |
 | PUT | `/api/github-config` | ✅ | 保存；`clientSecret` 留空 = 保留旧值 |
 
-## 音乐配置（/api/music/config）—— 无自建代理
+## 音乐（/api/music/*）—— 全部第三方 API 由 Go 代理，Cookie 永不出服务端
 
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/api/music/config` | - | `{cookie, hasMusicU, playlistId, tracks[{id,name,artist,cover}], updatedAt}`。**提供给前端直连第三方 API**（`musicapi.mingqwq.top`） |
-| PUT | `/api/music/config` | ✅ | 保存 `{cookie?, playlistId?, tracks?}`；Cookie 规范化（剔除 `Max-Age/Expires/Path` 属性片段、同名去重、识别 MUSIC_U）；曲目 ≤60 首 |
+| GET | `/api/music/config` | - | `{hasCookie, hasMusicU, playlistId, tracks[{id,name,artist,cover}], updatedAt}`。**不含 Cookie 内容**（只回布尔标记） |
+| PUT | `/api/music/config` | ✅ | 保存 `{cookie?, playlistId?, tracks?}`；Cookie 规范化（剔除 `Max-Age/Expires/Path` 属性片段、同名去重、识别 MUSIC_U）后落库；曲目 ≤60 首 |
+| GET | `/api/music/stream/:id` | -（限流） | 播放入口：Go 携 Cookie 解析直链（双端点并发抢答 + 8 分钟缓存）后 **302 到网易 CDN**；失败兜底外链。`<audio src>` 直接指向本端点 |
+| GET | `/api/music/lyric?id=` | -（限流） | 歌词 `{yrc, lrc, tlyric}`（yrc 逐字优先，无则回退 lrc） |
+| GET | `/api/music/login-status` | ✅ | 网易登录状态 `{loggedIn, nickname, vipType, userId, avatar}`（后端携 Cookie 校验） |
+| GET | `/api/music/user-playlists?uid=&limit=` | ✅ | 登录账号创建 / 收藏的歌单列表 |
+| GET | `/api/music/playlist?id=&n=` | ✅ | 歌单曲目（后台导入预览）`{rows, neteaseCode}` |
+| GET | `/api/music/search?keywords=&limit=` | ✅ | 搜索单曲 |
+| GET | `/api/music/qr/key` | ✅ | 生成扫码 unikey |
+| GET | `/api/music/qr/create?key=` | ✅ | 生成二维码 `{qrimg}` |
+| GET | `/api/music/qr/check?key=` | ✅ | 轮询扫码状态 `{code, message, saved}`；**803 时 Cookie 由服务端直接落库，响应不含 Cookie** |
 
-> Go 不实现音乐流代理 / 音频解析 / Range 处理；歌词与播放直链由前端 `src/lib/music-api.ts` 直连第三方获取，`<audio>` 直接使用第三方直链。
-> ⚠️ Cookie 会被下发到浏览器（VIP 播放依赖 MUSIC_U），建议使用专用小号。
+> 硬性约束：浏览器不直连任何第三方音乐 API（CSP `connect-src 'self'` 强制）；
+> 网易云 Cookie 只存服务端 SQLite，任何响应体都不得包含 Cookie 字段。
 
 ## 上传（/api/uploads、/api/upload-md）
 

@@ -4,13 +4,13 @@
  * 关于我页面（/about，导航入口，后台「关于页」分组可关）
  * 高度自定义：头像（保持原色）/ 引言 / 自我介绍（Markdown）
  * / 自定义标题区块（标题样式与技术栈区一致，正文 Markdown，后台可增删排序）
- * / 技术栈（名称|说明|图标，图标彩色显示）/ 经历时间线（时间|事件）
+ * / 技术栈（名称|说明|图标 —— 内置完整编程语言图标可自动匹配 / 上传自定义）/ 经历时间线（时间|事件）
  * 时区时钟：后台填「我的时区」即显示当地时间；访问者时区不同时，下方追加一行访问者时间
  */
 import { useEffect, useState } from 'react'
 import { CalendarDays, Clock, Quote, Wrench } from 'lucide-react'
 import { aboutSectionIcon } from '@/lib/about-icons'
-import { matchLangIcon } from '@/lib/lang-icons'
+import { LangIcon, matchLangIcon } from '@/lib/lang-icons'
 import MarkdownView from '@/components/blog/markdown-view'
 
 interface Skill {
@@ -235,7 +235,7 @@ export default function AboutView({ settings, onHome }: Props) {
         )
       })}
 
-      {/* 技术栈：语言图标（内置 50+ 编程语言/框架官方图标按名称自动匹配，或上传/外链，彩色显示）+ 名称 + 说明 */}
+      {/* 技术栈：图标（上传/外链，彩色显示）+ 名称 + 说明 */}
       {skills.length > 0 && (
         <section aria-label="技术栈" className="mt-14">
           <h2 className="flex items-center gap-2.5 text-xl font-black tracking-tight">
@@ -245,22 +245,25 @@ export default function AboutView({ settings, onHome }: Props) {
           </h2>
           <div className="grid sm:grid-cols-2 gap-3 mt-6">
             {skills.map((s, i) => {
-              // 图标优先级：自定义/上传 > 内置语言图标（按名称自动匹配） > 序号占位
-              const langIcon = !s.icon ? matchLangIcon(s.name) : null
+              // 图标解析：builtin:lang:<key> → 内置语言矢量；URL → 图片；
+              // 空 → 按技术名称自动匹配内置语言图标（ts / C++ / golang / k8s …），未命中回退序号
+              const langKey = s.icon.startsWith('builtin:lang:') ? s.icon.slice('builtin:lang:'.length) : ''
+              const autoKey = !s.icon ? s.name : ''
               return (
                 <div key={i} className="bw-invert group border border-foreground p-4 flex items-center gap-3.5">
-                  {s.icon ? (
+                  {langKey && matchLangIcon(langKey) ? (
+                    <span className="w-8 h-8 flex items-center justify-center shrink-0" aria-hidden>
+                      <LangIcon name={langKey} size={26} />
+                    </span>
+                  ) : autoKey && matchLangIcon(autoKey) ? (
+                    <span className="w-8 h-8 flex items-center justify-center shrink-0" aria-hidden>
+                      <LangIcon name={autoKey} size={26} />
+                    </span>
+                  ) : s.icon ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={s.icon}
                       alt={`${s.name} 图标`}
-                      className="w-8 h-8 object-contain shrink-0"
-                    />
-                  ) : langIcon ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={langIcon}
-                      alt={`${s.name} 语言图标`}
                       className="w-8 h-8 object-contain shrink-0"
                     />
                   ) : (
@@ -271,11 +274,11 @@ export default function AboutView({ settings, onHome }: Props) {
                       {String(i + 1).padStart(2, '0')}
                     </span>
                   )}
-                <div className="min-w-0">
-                  <p className="font-bold text-sm">{s.name}</p>
-                  {s.desc && <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{s.desc}</p>}
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm">{s.name}</p>
+                    {s.desc && <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{s.desc}</p>}
+                  </div>
                 </div>
-              </div>
               )
             })}
           </div>

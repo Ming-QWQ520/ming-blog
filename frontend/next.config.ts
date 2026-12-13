@@ -5,8 +5,8 @@ import type { NextConfig } from "next";
  * - nosniff：禁止 MIME 嗅探（配合上传白名单防多态文件执行）
  * - frame-ancestors / X-Frame-Options：禁第三方 iframe 嵌套（防点击劫持）
  * - Referrer-Policy：跨站请求只带 origin，防凭据泄露到第三方
- * - CSP：默认 self；img/media 允许 https 外链（头像 / 封面 / 音频直链兜底）；
- *   connect-src 放行第三方音乐 API（硬性约束：前端直连，Go 不做音乐代理）
+ * - CSP：默认 self；img/media 允许 https 外链（头像 / 封面 / 音乐流代理 302 到网易 CDN）；
+ *   connect-src 仅 self —— 音乐播放逻辑全部在 Go 后端，浏览器不直连任何第三方音乐 API
  */
 const CSP = [
   "default-src 'self'",
@@ -15,7 +15,7 @@ const CSP = [
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
-  "connect-src 'self' https://musicapi.mingqwq.top https://music.163.com",
+  "connect-src 'self'",
   "frame-ancestors 'self'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -36,8 +36,6 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  // 本地开发允许的访问来源（IP 直连 Next 16 会视为跨域并拦截 HMR / 字体等开发资源，导致水合失败）
-  allowedDevOrigins: ["localhost", "127.0.0.1"],
   poweredByHeader: false,
   typescript: {
     ignoreBuildErrors: true,

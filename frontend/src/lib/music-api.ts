@@ -1,169 +1,52 @@
 /**
- * 第三方音乐 API 统一封装（铁律：前端对 musicapi.mingqwq.top 的请求只出现在本文件）。
+ * 音乐 API 统一封装（铁律：浏览器不直连任何第三方音乐 API）。
  *
- * 架构说明（硬性约束「无自建代理」）：
- * - Go 后端不实现音乐流代理 / 音频解析 / Range 处理；
- * - 本模块在浏览器中直接请求第三方 API（musicapi.mingqwq.top）；
- * - 网易云 Cookie 由 Go 存储并提供（GET /api/music/config），本模块携带其调用第三方 API；
- * - <audio> 直接使用第三方直链（播放地址有时效，每次播放前实时解析）。
+ * 架构说明（硬性约束「音乐播放逻辑在后端，前端只做渲染」）：
+ * - 全部网易云相关请求由 Go 后端代理（/api/music/*），第三方 API 地址不出现在前端代码；
+ * - 网易云 Cookie 只存在服务端（SQLite），任何响应体都不含 Cookie 字段，
+ *   浏览器拿到、能拿到的只有曲目、歌词与流入口；
+ * - <audio> 直接指向 GET /api/music/stream/:id —— Go 携 Cookie 解析直链后 302 到网易 CDN。
  */
-import type { MusicTrack, NeteaseTrack } from '@/types'
-
-export const MUSIC_API_BASE = 'https://musicapi.mingqwq.top'
-
-const BASE_HEADERS: Record<string, string> = {
-  Referer: 'https://music.163.com/',
-  Accept: 'application/json',
-}
+import type { MusicTrack } from '@/types'
 
 /** 封面图统一升级 https（http 在 https 页面下会被浏览器拦截） */
 export function httpsCover(url: string): string {
   return url.replace(/^http:\/\//i, 'https://')
 }
 
-interface ApiEnvelope {
-  code?: number
-  message?: string
-  msg?: string
-  data?: unknown
-  playlist?: { tracks?: NeteaseTrack[] }
-  result?: { tracks?: NeteaseTrack[] }
-  account?: unknown
-  profile?: unknown
-  [key: string]: unknown
-}
+// ================= 播放入口（<audio src> 直接指向后端流代理） =================
 
-/** 经第三方 API 发 GET（自动带 cookie / timestamp 防缓存参数）。 */
-async function apiGet(path: string, cookie: string, params: Record<string, string> = {}, timeoutMs = 20000) {
-  const qs = new URLSearchParams(params)
-  if (cookie) qs.set('cookie', cookie)
-  qs.set('timestamp', String(Date.now()))
-  const res = await fetch(`${MUSIC_API_BASE}${path}?${qs.toString()}`, {
-    headers: { ...BASE_HEADERS },
-    cache: 'no-store',
-    signal: AbortSignal.timeout(timeoutMs),
-  })
-  return (await res.json().catch(() => null)) as ApiEnvelope | null
-}
-
-/** 解包 api-enhanced 的 data 层（data 为对象时展开，保留 code/message）。 */
-function unwrap(json: ApiEnvelope | null): Record<string, unknown> {
-  if (
-    json && typeof json === 'object' && !Array.isArray(json) &&
-    json.data && typeof json.data === 'object' && !Array.isArray(json.data)
-  ) {
-    const data = { ...(json.data as Record<string, unknown>) }
-    for (const k of ['code', 'message', 'msg', 'cookie']) {
-      if ((json as Record<string, unknown>)[k] !== undefined && data[k] === undefined) {
-        data[k] = (json as Record<string, unknown>)[k]
-      }
-    }
-    return data
-  }
-  return (json ?? {}) as Record<string, unknown>
+/**
+ * 单曲播放入口：指向 Go 流代理。
+ * Go 内部完成直链解析（含 VIP 曲目，Cookie 只在服务端携带）并 302 到网易 CDN；
+ * 解析失败时 Go 兜底重定向网易外链 —— 前端无需任何解析逻辑，onError 统一跳曲即可。
+ */
+export function musicStreamUrl(songId: string | number): string {
+  return `/api/music/stream/${songId}`
 }
 
 // ================= 歌单 =================
 
-/** 从一批网易曲目对象转成本站曲目行（无 url，播放时实时解析直链）。 */
-export function toTrackRows(list: NeteaseTrack[], max = 60): MusicTrack[] {
-  return list
-    .slice(0, max)
-    .filter((t) => t.id && t.name)
-    .map((t) => ({
-      id: Number(t.id),
-      name: String(t.name ?? '').slice(0, 80),
-      artist: (t.ar ?? t.artists ?? [])
-        .map((a) => String(a?.name ?? '').trim())
-        .filter(Boolean)
-        .join(' / ')
-        .slice(0, 80),
-      cover: httpsCover(String(t.al?.picUrl ?? t.album?.picUrl ?? '')).slice(0, 400),
-    }))
+/** 从一批网易曲目对象转成本站曲目行（后端已裁剪，此处仅做兜底清洗）。 */
+export function toTrackRows(list: MusicTrack[], max = 60): MusicTrack[] {
+  return list.slice(0, max).filter((t) => t.id && t.name)
 }
 
 /**
- * 拉取歌单曲目（后台导入用）：经第三方 API（浏览器直连，Cookie 以 query 传入）。
+ * 拉取歌单曲目（后台导入用）：经 Go 代理（Cookie 只在服务端携带）。
  * 返回曲目行 + 网易 code（用于后台错误提示）。
  */
 export async function fetchPlaylistTracks(
   playlistId: string,
-  cookie: string,
   max = 60,
 ): Promise<{ rows: MusicTrack[]; neteaseCode: number }> {
   try {
-    const json = await apiGet('/playlist/detail', cookie, { id: playlistId, n: String(max) }, 30000)
-    const code = Number(json?.code ?? 0)
-    const list = json?.playlist?.tracks ?? json?.result?.tracks
-    if (Array.isArray(list) && list.length > 0) {
-      const rows = toTrackRows(list, max)
-      if (rows.length > 0) return { rows, neteaseCode: 0 }
-    }
-    return { rows: [], neteaseCode: code }
+    const qs = new URLSearchParams({ id: playlistId, n: String(max) })
+    const d = await apiGetJson<{ rows: MusicTrack[]; neteaseCode: number }>(`/api/music/playlist?${qs}`)
+    return { rows: toTrackRows(d?.rows ?? [], max), neteaseCode: Number(d?.neteaseCode ?? 0) }
   } catch {
     return { rows: [], neteaseCode: 0 }
   }
-}
-
-// ================= 播放直链（<audio> 直接使用第三方直链） =================
-
-/** 直链内存缓存（有时效，TTL 8 分钟） */
-const urlCache = new Map<string, { url: string; exp: number }>()
-const URL_TTL = 8 * 60 * 1000
-
-function extractLink(json: unknown): string | null {
-  const link = String((json as { data?: { url?: string }[] } | null)?.data?.[0]?.url ?? '').trim()
-  // 统一升级 https：第三方返回的网易 CDN 直链多为 http://，https 页面下会被
-  // 浏览器（混合内容）与 CSP（media-src 仅放行 https）双重拦截；网易 CDN 域名均支持 https
-  if (link.startsWith('https://')) return link
-  if (link.startsWith('http://')) return 'https://' + link.slice('http://'.length)
-  return null
-}
-
-/** 不可播曲目最后兜底：网易外链（302 到真实音频；<audio> 不受 CORS 限制）。 */
-export function neteaseOuterUrl(songId: string | number): string {
-  return `https://music.163.com/song/media/outer/url?id=${songId}.mp3`
-}
-
-/**
- * 解析单曲直链：/song/url/v1 与 /song/url 双端点并发抢答（该服务冷启动需后端先去网易拉直链，
- * 耗时可达数十秒；首轮超时后其后端已缓存，二轮快速重试通常立即命中）。
- * level=exhigh（320k）；Cookie 含 MUSIC_U 时 VIP 曲目返回完整曲目。
- * 全部失败返回 null（调用方回退 neteaseOuterUrl）。
- */
-export async function resolveSongUrl(songId: string | number, cookie: string): Promise<string | null> {
-  const key = String(songId)
-  const cached = urlCache.get(key)
-  if (cached && cached.exp > Date.now()) return cached.url
-
-  const attempt = (path: string, level: string | null, timeoutMs: number) =>
-    apiGet(`/song/${path}`, cookie, level ? { id: key, level } : { id: key }, timeoutMs).then(extractLink)
-
-  // 首轮：双端点并发抢答
-  try {
-    const tasks = [attempt('url/v1', 'exhigh', 45000), attempt('url', null, 45000)]
-    const link = await Promise.any(tasks)
-    if (link) {
-      urlCache.set(key, { url: link, exp: Date.now() + URL_TTL })
-      return link
-    }
-  } catch {
-    /* 进入二轮 */
-  }
-
-  // 二轮：后端大概率已取到直链并缓存
-  for (const path of ['url/v1', 'url']) {
-    try {
-      const link = await attempt(path, path === 'url/v1' ? 'exhigh' : null, 15000)
-      if (link) {
-        urlCache.set(key, { url: link, exp: Date.now() + URL_TTL })
-        return link
-      }
-    } catch {
-      /* 继续 */
-    }
-  }
-  return null
 }
 
 // ================= 歌词（yrc 逐字 / lrc 行级） =================
@@ -175,16 +58,13 @@ export interface LyricBundle {
 }
 
 /** 拉取歌词（yrc 逐字优先，lib/lyric.ts 负责解析与渲染）。 */
-export async function fetchLyric(songId: string | number, cookie: string): Promise<LyricBundle> {
+export async function fetchLyric(songId: string | number): Promise<LyricBundle> {
   const out: LyricBundle = { yrc: '', lrc: '', tlyric: '' }
   try {
-    const json = unwrap(await apiGet('/lyric/new', cookie, { id: String(songId) }))
-    const lrc = (json.lrc ?? {}) as { lyric?: string }
-    const tl = (json.tlyric ?? {}) as { lyric?: string }
-    const yrc = (json.yrc ?? {}) as { lyric?: string }
-    out.lrc = String(lrc.lyric ?? '')
-    out.tlyric = String(tl.lyric ?? '')
-    out.yrc = String(yrc.lyric ?? '')
+    const d = await apiGetJson<LyricBundle>(`/api/music/lyric?id=${encodeURIComponent(String(songId))}`)
+    out.lrc = String(d?.lrc ?? '')
+    out.tlyric = String(d?.tlyric ?? '')
+    out.yrc = String(d?.yrc ?? '')
   } catch {
     /* 前台显示「暂无歌词」 */
   }
@@ -201,22 +81,19 @@ export interface LoginStatus {
   avatar?: string
 }
 
-/** Cookie 状态检测：vipType > 0 即 VIP 账号。 */
-export async function fetchLoginStatus(cookie: string): Promise<LoginStatus> {
-  const json = unwrap(await apiGet('/login/status', cookie, {}, 20000))
-  const account = (json.account ?? {}) as { id?: number; vipType?: number }
-  const profile = (json.profile ?? {}) as { nickname?: string; avatarUrl?: string; userId?: number }
-  const loggedIn = Boolean(account.id) && Boolean(profile.nickname)
+/** Cookie 状态检测（后端携 Cookie 调第三方；vipType > 0 即 VIP 账号）。 */
+export async function fetchLoginStatus(): Promise<LoginStatus> {
+  const d = await apiGetJson<LoginStatus>('/api/music/login-status')
   return {
-    loggedIn,
-    nickname: loggedIn ? String(profile.nickname ?? '') : '',
-    vipType: Number(account.vipType ?? 0),
-    userId: Number(profile.userId ?? account.id ?? 0) || undefined,
-    avatar: loggedIn ? String(profile.avatarUrl ?? '') : undefined,
+    loggedIn: Boolean(d?.loggedIn),
+    nickname: String(d?.nickname ?? ''),
+    vipType: Number(d?.vipType ?? 0),
+    userId: Number(d?.userId ?? 0) || undefined,
+    avatar: d?.avatar ? httpsCover(String(d.avatar)) : undefined,
   }
 }
 
-/** 用户歌单项（第三方 /user/playlist 返回行精简） */
+/** 用户歌单项（后端 /user/playlist 代理返回行） */
 export interface NeteasePlaylist {
   id: number
   name: string
@@ -227,37 +104,18 @@ export interface NeteasePlaylist {
 }
 
 /**
- * 拉取指定用户（登录账号传 uid）创建与收藏的歌单列表（浏览器直连第三方 API）。
+ * 拉取指定用户创建与收藏的歌单列表（后端代理）。
  * 返回按创建歌单在前、收藏歌单在后排序。
  */
-export async function fetchUserPlaylists(uid: number | string, cookie: string, limit = 100): Promise<NeteasePlaylist[]> {
-  const json = (await apiGet(
-    '/user/playlist',
-    cookie,
-    { uid: String(uid), limit: String(limit) },
-    25000,
-  )) ?? {}
-  const list = ((json as Record<string, unknown>).playlist ?? []) as Array<{
-    id?: number
-    name?: string
-    coverImgUrl?: string
-    trackCount?: number
-    userId?: number
-    subscribed?: boolean
-  }>
-  const creatorId = Number(uid)
-  return list
+export async function fetchUserPlaylists(uid: number | string, limit = 100): Promise<NeteasePlaylist[]> {
+  const qs = new URLSearchParams({ uid: String(uid), limit: String(limit) })
+  const list = await apiGetJson<NeteasePlaylist[]>(`/api/music/user-playlists?${qs}`)
+  return (Array.isArray(list) ? list : [])
     .filter((p) => p.id && p.name)
-    .map((p) => ({
-      id: Number(p.id),
-      name: String(p.name).slice(0, 60),
-      cover: httpsCover(String(p.coverImgUrl ?? '')),
-      count: Number(p.trackCount ?? 0),
-      mine: Number(p.userId ?? 0) === creatorId || p.subscribed === false,
-    }))
+    .map((p) => ({ ...p, cover: httpsCover(String(p.cover ?? '')) }))
 }
 
-/** 网易云歌曲搜索结果行（第三方 /search 精简） */
+/** 网易云歌曲搜索结果行 */
 export interface NeteaseSearchSong {
   id: number
   name: string
@@ -267,42 +125,29 @@ export interface NeteaseSearchSong {
   duration: number
 }
 
-/** 搜索单曲（浏览器直连第三方 API；limit 默认 30）。 */
-export async function searchSongs(keyword: string, cookie: string, limit = 30): Promise<NeteaseSearchSong[]> {
+/** 搜索单曲（后端代理；limit 默认 30）。 */
+export async function searchSongs(keyword: string, limit = 30): Promise<NeteaseSearchSong[]> {
   const kw = keyword.trim()
   if (!kw) return []
-  const json = (await apiGet('/search', cookie, { keywords: kw, limit: String(limit) }, 20000)) ?? {}
-  const result = ((json as Record<string, unknown>).result ?? {}) as {
-    songs?: Array<{
-      id?: number
-      name?: string
-      duration?: number
-      artists?: Array<{ name?: string }>
-      album?: { name?: string; picUrl?: string }
-    }>
-  }
-  return (result.songs ?? [])
+  const qs = new URLSearchParams({ keywords: kw, limit: String(limit) })
+  const list = await apiGetJson<NeteaseSearchSong[]>(`/api/music/search?${qs}`)
+  return (Array.isArray(list) ? list : [])
     .filter((s) => s.id && s.name)
-    .map((s) => ({
-      id: Number(s.id),
-      name: String(s.name ?? '').slice(0, 80),
-      artist: (s.artists ?? []).map((a) => String(a?.name ?? '').trim()).filter(Boolean).join(' / ').slice(0, 80),
-      album: String(s.album?.name ?? '').slice(0, 40),
-      cover: httpsCover(String(s.album?.picUrl ?? '')),
-      duration: Math.round(Number(s.duration ?? 0) / 1000),
-    }))
+    .map((s) => ({ ...s, cover: httpsCover(String(s.cover ?? '')) }))
 }
+
+// ================= 扫码登录（全程后端代理；803 时 Cookie 由 Go 落库，前端拿不到） =================
 
 /** 生成扫码登录 unikey。 */
 export async function fetchQrKey(): Promise<string | null> {
-  const json = unwrap(await apiGet('/login/qr/key', '', {}))
-  return String(json.unikey ?? '') || null
+  const d = await apiGetJson<{ unikey?: string }>('/api/music/qr/key')
+  return String(d?.unikey ?? '') || null
 }
 
 /** 生成二维码图片（base64 data URL）。 */
 export async function fetchQrImage(key: string): Promise<string | null> {
-  const json = unwrap(await apiGet('/login/qr/create', '', { key, qrimg: 'true' }))
-  const img = String(json.qrimg ?? '')
+  const d = await apiGetJson<{ qrimg?: string }>(`/api/music/qr/create?key=${encodeURIComponent(key)}`)
+  const img = String(d?.qrimg ?? '')
   return img.startsWith('data:image') || img.startsWith('http') ? img : null
 }
 
@@ -310,16 +155,31 @@ export interface QrCheckResult {
   /** 800 过期 / 802 待确认 / 803 成功 / 其它失败 */
   code: number
   message: string
-  cookie?: string
+  /** 803 且 Cookie 已由服务端落库 */
+  saved: boolean
 }
 
-/** 轮询扫码状态；803 时第三方返回完整 Cookie（交给 Go 规范化落库）。 */
+/** 轮询扫码状态；803 时 Go 已把 Cookie 落库，响应不含 Cookie。 */
 export async function fetchQrCheck(key: string): Promise<QrCheckResult> {
-  const json = unwrap(await apiGet('/login/qr/check', '', { key }))
-  const code = Number(json.code ?? 0)
+  const d = await apiGetJson<QrCheckResult>(`/api/music/qr/check?key=${encodeURIComponent(key)}`)
   return {
-    code,
-    message: String(json.message ?? json.msg ?? ''),
-    cookie: typeof json.cookie === 'string' && json.cookie.includes('=') ? json.cookie : undefined,
+    code: Number(d?.code ?? 0),
+    message: String(d?.message ?? ''),
+    saved: Boolean(d?.saved),
   }
+}
+
+// ================= 内部：统一 API 客户端（拆 { code, message, data } 信封） =================
+
+/** 后端音乐代理 GET（同域 /api/music/*；失败抛 Error(message)）。 */
+async function apiGetJson<T>(path: string, timeoutMs = 30000): Promise<T> {
+  const res = await fetch(path, {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  const json = (await res.json().catch(() => null)) as { code?: number; message?: string; data?: T } | null
+  if (!json || typeof json.code !== 'number') throw new Error('音乐接口响应异常')
+  if (json.code !== 0) throw new Error(json.message || `请求失败（code=${json.code}）`)
+  return (json.data ?? ({} as T)) as T
 }

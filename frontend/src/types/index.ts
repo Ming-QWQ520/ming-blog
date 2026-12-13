@@ -121,7 +121,7 @@ export type SiteSettings = Record<string, string>
 
 // ---------- 音乐 ----------
 
-/** 曲目行：无 url 字段 —— 播放直链由前端经第三方 API 实时解析 */
+/** 曲目行：无 url 字段 —— 播放入口为后端流代理 /api/music/stream/:id */
 export interface MusicTrack {
   id: number
   name: string
@@ -129,9 +129,9 @@ export interface MusicTrack {
   cover: string
 }
 
-/** Go 音乐配置（网易云 Cookie / 歌单 / 曲目，供前端直连第三方 API） */
+/** Go 音乐配置（歌单 / 曲目 / 登录态标记；硬性约束：不含 Cookie 内容 —— Cookie 只存服务端） */
 export interface MusicConfig {
-  cookie: string
+  hasCookie: boolean
   hasMusicU: boolean
   playlistId: string
   tracks: MusicTrack[]
@@ -169,10 +169,18 @@ export interface SocialLink {
   icon?: string
 }
 
+/** 照片：url 必填；desc 介绍文案可选；at 拍摄/收录时间（ISO，时间轴分组用）可选 */
+export interface PhotoItem {
+  id: string
+  url: string
+  desc?: string
+  at?: string
+}
+
 export interface PhotoFolder {
   id: string
   name: string
-  photos: { id: string; url: string }[]
+  photos: { id: string; url: string; desc?: string; at?: string }[]
 }
 
 export interface AboutSkill {

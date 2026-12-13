@@ -7,8 +7,8 @@
  * - 列表为空时展示纯色墨面（后台可删除全部图片）
  * - 角标：自定义文案，或三档预设（当前日期 / 当前时间 / 日期+时间，实时走秒）
  * - coverNav：大图上浮覆盖顶部导航栏 —— 向上平移一个导航高度，导航以液态玻璃浮在大图上
- * - 下滑视差动画：图片层下沉变焦（视差）+ 文案层上浮淡出，rAF 直写 transform 零重渲染
- *   prefers-reduced-motion 时自动禁用
+ * - 下滑视差动画：滚动时图片层放大缓推（scale + translateY），文案层加速上浮淡出
+ *   （prefers-reduced-motion 时自动禁用；rAF 直写 transform，不触发 React 重渲染）
  */
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown } from 'lucide-react'
@@ -60,9 +60,6 @@ export default function Hero({
 }: Props) {
   const [typed, setTyped] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // 视差动画层引用：图片层（下沉变焦）与文案层（上浮淡出），rAF 直写样式
-  const imgLayerRef = useRef<HTMLDivElement>(null)
-  const copyLayerRef = useRef<HTMLDivElement>(null)
 
   // 角标预设：日期 / 时间档位需要一秒一跳的实时时钟（挂载后起跳，避免 SSR 不一致）
   const [now, setNow] = useState<Date | null>(null)
@@ -134,47 +131,49 @@ export default function Hero({
   const vh = Math.min(95, Math.max(40, heightVh || 68))
   const overlay = Math.min(85, Math.max(0, overlayPct ?? 42)) / 100
 
-  // ============ 下滑视差动画：大图随滚动下沉变焦、文案上浮淡出 ============
-  // 只在英雄屏滚出视口范围内计算；直接写 transform/opacity 避免 React 重渲染抖动
+  // ============ 下滑视差动画：图片层放大缓推 + 文案层上浮淡出 ============
+  const sectionRef = useRef<HTMLElement | null>(null)
+  const mediaRef = useRef<HTMLDivElement | null>(null)
+  const contentRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
-    const section = imgLayerRef.current?.parentElement
-    if (!section || !imgLayerRef.current || !copyLayerRef.current) return
-    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      return
-    }
+    const reduced =
+      typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduced) return
     let raf = 0
     const apply = () => {
       raf = 0
-      const y = window.scrollY
-      const h = section.offsetHeight || window.innerHeight
-      if (y >= h * 1.3 || y < 0) return
-      const p = Math.min(1, Math.max(0, y / h))
-      // 图片层：下沉 38% 视差 + 轻微变焦（变焦补齐下沉后顶部露出的空隙）
-      imgLayerRef.current!.style.transform = `translate3d(0, ${(y * 0.38).toFixed(1)}px, 0) scale(${(1 + p * 0.12).toFixed(3)})`
-      // 文案层：向上浮离并随进度淡出（前 30% 进度内退场）
-      copyLayerRef.current!.style.transform = `translate3d(0, ${(y * -0.22).toFixed(1)}px, 0)`
-      copyLayerRef.current!.style.opacity = String(Math.max(0, 1 - p / 0.3).toFixed(3))
+      const sec = sectionRef.current
+      if (!sec) return
+      const rect = sec.getBoundingClientRect()
+      // p: 大图滚出视口的比例（0 = 顶部对齐，1 = 完全滚出）
+      const total = rect.height + 64 // 与 coverNav 的 -mt-16 抵消后仍以视口为准
+      const p = Math.min(1, Math.max(0, -rect.top / Math.max(1, total)))
+      if (mediaRef.current) {
+        // 图片层：轻微放大 + 缓慢下推 —— 产生「图在滚动中生长」的纵深
+        mediaRef.current.style.transform = `scale(${1 + p * 0.16}) translateY(${p * 7}%)`
+      }
+      if (contentRef.current) {
+        // 文案层：加速上浮 + 渐隐（比滚动更快离场）
+        contentRef.current.style.transform = `translateY(${-p * 34}%)`
+        contentRef.current.style.opacity = `${Math.max(0, 1 - p * 1.35)}`
+      }
     }
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(apply)
     }
     apply()
     window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll)
+    window.addEventListener('resize', onScroll, { passive: true })
     return () => {
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
       if (raf) cancelAnimationFrame(raf)
-      if (imgLayerRef.current) imgLayerRef.current.style.transform = ''
-      if (copyLayerRef.current) {
-        copyLayerRef.current.style.transform = ''
-        copyLayerRef.current.style.opacity = ''
-      }
     }
   }, [])
 
   return (
     <section
+      ref={sectionRef}
       className={`relative w-full overflow-hidden border-b border-foreground ${coverNav ? '-mt-16' : ''}`}
       style={{
         // 覆盖模式：高度补回被导航栏占住的部分，下缘与不覆盖时对齐，上缘延伸到页面顶部
@@ -185,33 +184,33 @@ export default function Hero({
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
-      {/* 轮播图层（视差动画层）：全部可删，删空后为纯色墨面 */}
-      {list.length === 0 ? (
-        <div className="absolute inset-0 bg-black" aria-hidden />
-      ) : (
-        <div ref={imgLayerRef} className="hero-img-layer absolute inset-0 will-change-transform">
-          {list.map((src, i) => (
+      {/* 媒体层（下滑时整层放大缓推，视差纵深） */}
+      <div ref={mediaRef} className="absolute inset-0 will-change-transform" aria-hidden>
+        {/* 轮播图层：全部可删，删空后为纯色墨面 */}
+        {list.length === 0 ? (
+          <div className="absolute inset-0 bg-black" />
+        ) : (
+          list.map((src, i) => (
             <img
               key={`${i}-${src}`}
               src={src}
-              alt={i === idx ? '站点大屏背景图' : ''}
-              aria-hidden={i !== idx}
+              alt=""
+              aria-hidden
               fetchPriority={i === 0 ? 'high' : undefined}
               className={`hero-img absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
                 i === idx ? 'opacity-100' : 'opacity-0'
               }`}
             />
-          ))}
-        </div>
-      )}
-      {/* 深色蒙版保证文字对比（浓度后台可调） */}
+          ))
+        )}
+        {/* 深色蒙版保证文字对比（浓度后台可调） */}
+        <div className="absolute inset-0" style={{ background: `rgba(0, 0, 0, ${overlay})` }} />
+      </div>
+      {/* 文案层（下滑时加速上浮淡出） */}
       <div
-        className="absolute inset-0"
-        style={{ background: `rgba(0, 0, 0, ${overlay})` }}
-        aria-hidden
-      />
-      {/* 文案层（视差动画层：上浮淡出） */}
-      <div ref={copyLayerRef} className="hero-copy-layer relative z-10 h-full flex flex-col justify-end items-start text-white pb-14 md:pb-20 will-change-transform">
+        ref={contentRef}
+        className="relative z-10 h-full flex flex-col justify-end items-start text-white pb-14 md:pb-20 will-change-transform"
+      >
         <div className="w-full max-w-6xl mx-auto px-6">
           {badge && (
             <p className="bw-label !text-white/60 mb-4 tabular-nums">{badge}</p>
