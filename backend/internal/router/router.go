@@ -80,6 +80,9 @@ func New(h *handler.Handlers, cfg *config.Config) *echo.Echo {
         api.GET("/settings", h.GetSettings)
         api.PUT("/settings", h.SaveSettings, middleware.RequireAdmin(h.Auth))
 
+        // ---------- 每日一言（公开：代理 hitokoto.cn，前端回退本地语录库） ----------
+        api.GET("/hitokoto", h.GetHitokoto)
+
         // ---------- 后台端点 ----------
         api.GET("/admin-route", h.GetAdminRoute, middleware.RequireAdmin(h.Auth))
         api.PUT("/admin-route", h.SaveAdminRoute, middleware.RequireAdmin(h.Auth))

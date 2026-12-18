@@ -109,6 +109,17 @@ function fmtFull(v?: string): string {
   return `${fmtDay(v)} ${hh}:${mm}`
 }
 
+// 时间轴日期（对标 yysuni）：「MM月DD日 · HH:mm」
+function fmtDayTime(v?: string): string {
+  const d = parseDate(v)
+  if (!d) return ''
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${m}月${day}日 · ${hh}:${mm}`
+}
+
 function monthKey(v?: string): string {
   const d = parseDate(v)
   if (!d) return '未分类'
@@ -255,7 +266,7 @@ function TimelineView({ photos, onOpen }: { photos: WallPhoto[]; onOpen: (i: num
           <div className="pw-tl-head">
             <h2 className="pw-tl-title">{g.label}</h2>
             <span className="pw-tl-rule" aria-hidden />
-            <span className="pw-tl-count">{g.items.length} 张</span>
+            <span className="pw-tl-count">{g.items.length} 条记录</span>
           </div>
           <div className="pw-tl-list">
             {g.items.map((p, i) => {
@@ -271,9 +282,13 @@ function TimelineView({ photos, onOpen }: { photos: WallPhoto[]; onOpen: (i: num
                     <div className="pw-tl-info">
                       <p className="pw-tl-date">
                         <CalendarDays size={12} aria-hidden />
-                        {fmtDay(p.date) || p.album}
+                        {fmtDayTime(p.date) || p.album}
                       </p>
-                      <p className="pw-tl-desc">{p.desc || '没有写下文字，让画面自己说话。'}</p>
+                      {p.desc ? (
+                        <p className="pw-tl-desc">{p.desc}</p>
+                      ) : (
+                        <p className="pw-tl-desc pw-tl-desc--empty">没有写下文字，让画面自己说话。</p>
+                      )}
                     </div>
                   </div>
                 </article>

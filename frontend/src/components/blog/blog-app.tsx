@@ -287,7 +287,6 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
   const [showTop, setShowTop] = useState(false)
   // 导航栏滚动态（借鉴 focalors.ltd）：滚动后轻微收窄+底描边浮现，无灵动岛形变（与阅读进度/回顶共用滚动监听）
   const [navScrolled, setNavScrolled] = useState(false)
-  const [quoteIdx, setQuoteIdx] = useState<number | null>(null)
   const [themePref, setThemePrefState] = useState<ThemePref>('system')
   const [activeHeading, setActiveHeading] = useState('')
   const listTopRef = useRef<HTMLDivElement>(null)
@@ -541,19 +540,77 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
     return () => window.removeEventListener('scroll', onScroll)
   }, [tocOpen, headings])
 
-  // 每日一言：按当天日期取一条，点击随机换（后台可编辑语录库 / 可关）
+  // ============ 每日一言（数据源 hitokoto.cn，经 /api/hitokoto 同域代理） ============
+  // - 当日缓存：localStorage 按日期存一条，同一天多访/刷新不重复拉取（「每日」语义）
+  // - 点击卡片：换一条（重新拉取并更新当日缓存）
+  // - 失败回退：后台可编辑的本地语录库 settings.quotes（按当天日期轮换）；两者皆空则隐藏区块
+  interface Hitokoto {
+    text: string
+    from: string
+    fromWho: string
+  }
+  const [hitokoto, setHitokoto] = useState<Hitokoto | null>(null)
+  const [hitokotoLoading, setHitokotoLoading] = useState(false)
+  const [localQuoteIdx, setLocalQuoteIdx] = useState<number | null>(null)
   const quoteList = useMemo(
     () => (settings.quotes || '').split('\n').map((s) => s.trim()).filter(Boolean),
     [settings.quotes],
   )
   const dayOfYear = Math.floor((Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000)
-  const resolvedQuoteIdx = ((quoteIdx ?? dayOfYear) % Math.max(1, quoteList.length) + Math.max(1, quoteList.length)) % Math.max(1, quoteList.length)
-  const currentQuote = quoteList[resolvedQuoteIdx] ?? quoteList[0] ?? ''
+  const todayKey = () => {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+  const fetchHitokoto = useCallback(async () => {
+    setHitokotoLoading(true)
+    const data = await apiFetchSafe<Hitokoto>('/api/hitokoto', {}, { text: '', from: '', fromWho: '' })
+    setHitokotoLoading(false)
+    if (data.text) {
+      setHitokoto(data)
+      try {
+        localStorage.setItem(`bw-hitokoto-${todayKey()}`, JSON.stringify(data))
+      } catch {
+        /* 隐私模式等 localStorage 不可用时忽略 */
+      }
+    }
+  }, [])
+  // 首次挂载：优先读当日缓存，缓存未命中才拉取（当天内刷新页面一言不变）
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem(`bw-hitokoto-${todayKey()}`)
+      if (cached) {
+        const parsed = JSON.parse(cached) as Hitokoto
+        if (parsed?.text) {
+          setHitokoto(parsed)
+          return
+        }
+      }
+    } catch {
+      /* 忽略损坏缓存 */
+    }
+    void fetchHitokoto()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // 展示数据：hitokoto 优先，失败回退本地语录库（点击换过用随机索引，否则按当天日期取）
+  const localQuotePick = localQuoteIdx ?? dayOfYear
+  const localQuote = quoteList.length
+    ? quoteList[(((localQuotePick % quoteList.length) + quoteList.length) % quoteList.length)]
+    : ''
+  const quoteText = hitokoto?.text || localQuote
+  const quoteSource = hitokoto?.text
+    ? [hitokoto.from && `「${hitokoto.from}」`, hitokoto.fromWho].filter(Boolean).join(' · ')
+    : ''
   const nextQuote = () => {
-    if (quoteList.length < 2) return
-    let n = resolvedQuoteIdx
-    while (n === resolvedQuoteIdx) n = Math.floor(Math.random() * quoteList.length)
-    setQuoteIdx(n)
+    // 点击换一条：优先拉 hitokoto 新一言；接口不可用且本地库有多条时随机换本地
+    if (hitokoto?.text || !localQuote) {
+      void fetchHitokoto()
+      return
+    }
+    if (quoteList.length > 1) {
+      let n = localQuotePick
+      while (n === localQuotePick) n = Math.floor(Math.random() * quoteList.length)
+      setLocalQuoteIdx(n)
+    }
   }
 
   // 搜索热词（后台逗号分隔）
@@ -1121,18 +1178,25 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
               </div>
             )}
 
-            {/* 每日一言：按日期轮换，点击随机换一条（后台可编辑语录库 / 可关） */}
-            {settings.quotes_enabled !== 'off' && currentQuote && (
+            {/* 每日一言（hitokoto.cn，当日缓存；点击换一条；接口不可用回退本地语录库） */}
+            {settings.quotes_enabled !== 'off' && quoteText && (
               <div className="max-w-6xl mx-auto px-6 pt-10">
                 <button
                   onClick={nextQuote}
-                  className="w-full border border-foreground px-6 py-6 text-center transition-colors hover:bg-muted/60"
+                  disabled={hitokotoLoading}
+                  className="w-full border border-foreground px-6 py-6 text-center transition-colors hover:bg-muted/60 disabled:opacity-60"
+                  aria-live="polite"
                 >
                   <p className="bw-label mb-3 flex items-center justify-center gap-2">
                     <Quote size={12} aria-hidden />
-                    每日一言 · QUOTE
+                    每日一言 · HITOKOTO
                   </p>
-                  <p className="text-lg md:text-2xl font-bold tracking-tight">「{currentQuote}」</p>
+                  <p className="text-lg md:text-2xl font-bold tracking-tight">
+                    「{hitokotoLoading ? '正在取一句话……' : quoteText}」
+                  </p>
+                  {quoteSource && !hitokotoLoading && (
+                    <p className="mt-3 font-mono text-xs text-muted-foreground">—— {quoteSource}</p>
+                  )}
                 </button>
               </div>
             )}

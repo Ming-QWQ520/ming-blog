@@ -2775,12 +2775,12 @@ export default function AdminSettings({
               <div className="space-y-4">
                 <Toggle
                   label="每日一言"
-                  desc="首页展示语录，按当天日期轮换，点击可随机换一条"
+                  desc="数据源 hitokoto.cn（服务端代理），当天内固定一条、点击换新；接口不可用时回退本地语录库"
                   value={site.quotes_enabled !== 'off'}
                   onChange={(v) => set('quotes_enabled', v ? 'on' : 'off')}
                 />
                 <div>
-                  <label className="bw-label block mb-1.5">语录库（每行一条，随机展示）</label>
+                  <label className="bw-label block mb-1.5">本地语录库（回退用，每行一条；hitokoto.cn 不可达时按日期轮换展示）</label>
                   <textarea
                     className={`${textCls} h-24`}
                     value={site.quotes}

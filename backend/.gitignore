@@ -6,8 +6,9 @@ data/
 .env
 .env.local
 
-# 编译产物
+# 编译产物（仅忽略 backend 根目录下的二进制，不误伤 cmd/server、cmd/migrate 源码目录）
 mingd
-server
-migrate
+ming-migrate
+/server
+/migrate
 *.exe

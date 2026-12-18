@@ -76,6 +76,12 @@ updatedAt: 2026-11-08T08:09:06.048266032Z
 
 > `admin_path`、`github_client_id/secret`、`netease_cookie` 刻意不在公开键内。
 
+## 每日一言（/api/hitokoto）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/hitokoto` | - | 随机一条一言 `{text, from, fromWho}`（`no-store`）。服务端代理 [hitokoto.cn](https://hitokoto.cn/)（`v1.hitokoto.cn`，6s 超时），前端仅请求同域本端点（CSP `connect-src 'self'`）；第三方不可达时返回结构化 502，前端回退本地语录库（`settings.quotes`） |
+
 ## 后台端点（/api/admin-route）
 
 | 方法 | 路径 | 鉴权 | 说明 |

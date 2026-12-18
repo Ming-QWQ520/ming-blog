@@ -1473,11 +1473,13 @@ html.dark .hero-img {
   pointer-events: auto;
 }
 
-/* ---- 工具栏：视图切换胶囊 + 筛选药丸 ---- */
+/* ---- 工具栏（对标 yysuni）：单行两端对齐 —— 左视图切换胶囊 / 右筛选+计数+排序，窄屏自动换行 ---- */
 .pw-toolbar {
   display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
   margin-bottom: 2rem;
 }
 .pw-view-switch {
@@ -1489,6 +1491,7 @@ html.dark .hero-img {
   padding: 3px;
   background: var(--background);
   width: fit-content;
+  flex-shrink: 0;
 }
 .pw-view-btn {
   display: inline-flex;
@@ -1550,7 +1553,7 @@ html.dark .hero-img {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 时间轴视图 ---- */
+/* ---- 时间轴视图（对标 yysuni：圆角 24 卡片 + 内图 16 圆角 + 定宽照片列） ---- */
 .pw-timeline {
   max-width: 56rem;
   margin: 0 auto;
@@ -1564,8 +1567,8 @@ html.dark .hero-img {
   gap: 12px;
 }
 .pw-tl-title {
-  font-size: 1.05rem;
-  font-weight: 800;
+  font-size: 1.125rem;
+  font-weight: 600;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
@@ -1621,20 +1624,20 @@ html.dark .hero-img {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  border: 1px solid color-mix(in srgb, var(--foreground) 30%, transparent);
-  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent);
+  border-radius: 24px;
   background: var(--background);
   padding: 1rem;
-  transition: box-shadow 0.25s ease, transform 0.25s ease;
+  transition: box-shadow 0.3s ease, transform 0.3s ease;
 }
 .pw-tl-card-inner:hover {
-  box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.35);
-  transform: translateY(-2px);
+  box-shadow: 0 20px 40px -18px rgba(0, 0, 0, 0.4);
+  transform: translateY(-4px);
 }
 .pw-tl-media {
   width: 100%;
   flex-shrink: 0;
-  border-radius: 9px;
+  border-radius: 16px;
   overflow: hidden;
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
   cursor: zoom-in;
@@ -1642,7 +1645,7 @@ html.dark .hero-img {
 .pw-tl-media img {
   display: block;
   width: 100%;
-  max-height: 17rem;
+  max-height: 18rem;
   object-fit: cover;
   transition: transform 0.5s ease;
   user-select: none;
@@ -1665,50 +1668,61 @@ html.dark .hero-img {
   font-variant-numeric: tabular-nums;
 }
 .pw-tl-desc {
-  font-size: 14px;
-  line-height: 1.75;
+  font-size: 15px;
+  line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-word;
+}
+.pw-tl-desc--empty {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--muted-foreground);
 }
 @media (min-width: 768px) {
   .pw-tl-card-inner {
     flex-direction: row;
     align-items: center;
     gap: 1.5rem;
+    padding: 1.25rem;
   }
   .pw-tl-media {
-    width: 17rem;
+    width: 18rem;
   }
   .pw-tl-media img {
-    max-height: 15rem;
+    max-height: 18rem;
+  }
+}
+@media (min-width: 1024px) {
+  .pw-tl-media {
+    width: 20rem;
   }
 }
 
-/* ---- 瀑布流视图 ---- */
+/* ---- 瀑布流视图（对标 yysuni：列间 20px，卡片圆角 24） ---- */
 .pw-masonry {
   display: flex;
   align-items: flex-start;
-  gap: 1.1rem;
+  gap: 1.25rem;
 }
 .pw-masonry-col {
   display: flex;
   flex-direction: column;
-  gap: 1.1rem;
+  gap: 1.25rem;
   flex: 1;
   min-width: 0;
 }
 .pw-card {
-  border: 1px solid color-mix(in srgb, var(--foreground) 30%, transparent);
-  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent);
+  border-radius: 24px;
   background: var(--background);
   overflow: hidden;
   animation: pw-in 0.4s ease backwards;
   animation-delay: var(--pw-delay, 0ms);
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
 }
 .pw-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.35);
+  transform: translateY(-4px);
+  box-shadow: 0 20px 40px -18px rgba(0, 0, 0, 0.4);
 }
 .pw-card-media {
   display: block;
@@ -1728,7 +1742,7 @@ html.dark .hero-img {
   transform: scale(1.03);
 }
 .pw-card-foot {
-  padding: 0.8rem 0.95rem 0.9rem;
+  padding: 0.85rem 1rem 0.95rem;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -1757,16 +1771,16 @@ html.dark .hero-img {
   position: relative;
   height: 15rem;
   overflow: hidden;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--foreground) 25%, transparent);
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent);
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
   cursor: zoom-in;
   animation: pw-in 0.35s ease backwards;
   animation-delay: var(--pw-delay, 0ms);
-  transition: box-shadow 0.25s ease;
+  transition: box-shadow 0.3s ease;
 }
 .pw-just-item:hover {
-  box-shadow: 0 12px 30px -14px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 20px 40px -16px rgba(0, 0, 0, 0.4);
 }
 .pw-just-item img {
   display: block;
