@@ -2,9 +2,9 @@
 
 /**
  * 管理后台：登录（账号 ming / 123456，首次登录后请在设置中修改），进入后台
- * 侧边栏扁平分组导航：总览（仪表盘）· 内容（文章管理/写文章/评论管理）· 站点设置（11 个独立页面）
- * 每个功能一个页面：侧边栏直接切换，设置项不再二次嵌套
- * 外壳：黑底侧边栏导航 + 内容区；登录页硬阴影卡片
+ * 侧边栏五分组导航：总览（仪表盘）· 内容（文章/评论/照片）· 站点（站点页与首页外观）·
+ * 互动（交互与音乐）· 通用（社交/页脚/账号）；每个功能一个页面，设置项不再二次嵌套
+ * 外壳：黑底侧边栏导航 + 内容区；登录页硬阴影卡片；后台页面不展示前台页脚
  */
 import { useCallback, useEffect, useState } from 'react'
 import {
@@ -58,26 +58,60 @@ type Tab = 'dashboard' | 'list' | 'editor' | 'comments' | SectionKey
 const inputCls =
   'w-full bg-transparent border border-input px-3 py-2.5 text-sm outline-none focus:border-foreground transition-colors'
 
-// 侧边栏分组导航：每个功能一个独立页面（站点设置分组复用 AdminSettings 的 SECTIONS 元信息）
-const NAV_GROUPS: { key: string; label: string; items: { key: Tab; label: string; icon: typeof FileText }[] }[] = [
+// 设置分组元信息查找：主侧边栏五分组引用 SECTIONS 的 label / icon，保证两处一致
+const sectionTab = (key: SectionKey) => {
+  const s = SECTIONS.find((x) => x.key === key)!
+  return { key: s.key as Tab, label: s.label, icon: s.icon }
+}
+
+// 侧边栏五分组导航（总览 / 内容 / 站点 / 互动 / 通用）：每个功能一个独立页面
+const NAV_GROUPS: {
+  key: string
+  label: string
+  en: string
+  items: { key: Tab; label: string; icon: typeof FileText }[]
+}[] = [
   {
     key: 'overview',
     label: '总览',
+    en: 'OVERVIEW',
     items: [{ key: 'dashboard', label: '仪表盘', icon: LayoutDashboard }],
   },
   {
     key: 'content',
     label: '内容',
+    en: 'CONTENT',
     items: [
       { key: 'list', label: '文章管理', icon: FileText },
       { key: 'editor', label: '写文章', icon: SquarePen },
       { key: 'comments', label: '评论管理', icon: MessageSquare },
+      sectionTab('photos'),
+      sectionTab('article'),
     ],
   },
   {
-    key: 'settings',
-    label: '站点设置',
-    items: SECTIONS.map((s) => ({ key: s.key as Tab, label: s.label, icon: s.icon })),
+    key: 'site',
+    label: '站点',
+    en: 'SITE',
+    items: [
+      sectionTab('basic'),
+      sectionTab('hero'),
+      sectionTab('home'),
+      sectionTab('about'),
+      sectionTab('notfound'),
+    ],
+  },
+  {
+    key: 'interact',
+    label: '互动',
+    en: 'INTERACTIVE',
+    items: [sectionTab('features'), sectionTab('fun'), sectionTab('music')],
+  },
+  {
+    key: 'general',
+    label: '通用',
+    en: 'GENERAL',
+    items: [sectionTab('social'), sectionTab('footer'), sectionTab('account')],
   },
 ]
 
@@ -128,11 +162,11 @@ function Dashboard({
 
   const quickActions: { tab: Tab; label: string; primary?: boolean }[] = [
     { tab: 'editor', label: '写文章', primary: true },
+    { tab: 'list', label: '文章管理' },
+    { tab: 'photos', label: '照片墙' },
+    { tab: 'home', label: '首页布局' },
     { tab: 'comments', label: '评论管理' },
-    { tab: 'basic', label: '基础信息' },
-    { tab: 'hero', label: '首页大图' },
-    { tab: 'social', label: '社交链接' },
-    { tab: 'notfound', label: '404 页面' },
+    { tab: 'account', label: '账号安全' },
   ]
 
   return (
@@ -374,7 +408,7 @@ export default function Admin({ settings, onSettingsSaved, onExit }: Props) {
   // ---- 会话校验中 ----
   if (authChecking) {
     return (
-      <div className="min-h-[calc(100vh-148px)] flex items-center justify-center border-b border-foreground">
+      <div className="min-h-[calc(100vh-57px)] flex items-center justify-center border-b border-foreground">
         <p className="bw-label flex items-center gap-2">
           <Loader2 size={14} className="animate-spin" aria-hidden /> 校验会话…
         </p>
@@ -385,7 +419,7 @@ export default function Admin({ settings, onSettingsSaved, onExit }: Props) {
   // ---- 未登录：登录页（用户表为空时引导创建首个管理员） ----
   if (!username) {
     return (
-      <div className="min-h-[calc(100vh-148px)] grid md:grid-cols-2 border-b border-foreground">
+      <div className="min-h-[calc(100vh-57px)] grid md:grid-cols-2 border-b border-foreground">
         {/* 左：水墨装饰 */}
         <div className="relative hidden md:block border-r border-foreground overflow-hidden">
           <img src="/ink.jpg" alt="黑白水墨" className="absolute inset-0 w-full h-full object-cover" />
@@ -465,7 +499,7 @@ export default function Admin({ settings, onSettingsSaved, onExit }: Props) {
   const publishedCount = articles.filter((a) => a.published).length
 
   return (
-    <div className="flex flex-col md:flex-row min-h-[calc(100vh-148px)] border-b border-foreground">
+    <div className="flex flex-col md:flex-row min-h-[calc(100vh-57px)] border-b border-foreground">
       {/* 侧边栏（移动端横条 / 桌面端竖栏）— 面板色跟随深浅主题 */}
       <aside className="bg-muted text-foreground w-full md:w-56 shrink-0 flex flex-col md:flex-col sticky top-[57px] z-40 md:top-[57px] md:self-start md:max-h-[calc(100vh-57px)] md:overflow-y-auto border-b md:border-b-0 border-r border-foreground">
         <div className="hidden md:block px-5 py-5 border-b border-foreground/10">
@@ -479,7 +513,9 @@ export default function Admin({ settings, onSettingsSaved, onExit }: Props) {
           {NAV_GROUPS.map((g) => (
             // display:contents 让分组标题与按钮在导航内平铺布局（桌面竖排 / 移动横滚）
             <div key={g.key} className="contents">
-              <p className="hidden md:block bw-label px-1.5 pt-3 pb-1.5">{g.label}</p>
+              <p className="hidden md:block bw-label px-1.5 pt-3 pb-1.5">
+                {g.label} <span className="opacity-40">/ {g.en}</span>
+              </p>
               {g.items.map((n) => (
                 <button
                   key={n.key}

@@ -5,8 +5,8 @@
  * 真实路径路由：/ 首页 · /posts/<id|slug> 文章 · /archive 归档 · /<后台端点> 后台（默认 /admin，可在后台修改）
  * 服务端（[[...slug]]/page.tsx）完成首屏视图判定与真 404；本组件负责客户端
  * 前进/后退与站内跳转（pushState + popstate），后台端点经 /api/admin-route/match 识别
- * 首页：公告跑马灯 / 数据统计条 / 特色卡片网格（或编号列表）/ 友链 / 社交页脚
- * 全部展示内容由后台设置驱动
+ * 首页：公告跑马灯 / 数据统计条 / 文章列表（三种布局：卡片网格 / 杂志期刊 / 编号列表）/ 友链
+ * 页脚为精简单行版；照片墙与后台管理页不展示页脚。全部展示内容由后台设置驱动
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -461,7 +461,9 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
   // ============ 派生数据 ============
   const categories = Array.from(new Set(articles.map((a) => a.category || '未分类')))
   const filtered = category ? articles.filter((a) => (a.category || '未分类') === category) : articles
-  const homeStyle = settings.home_style === 'list' ? 'list' : 'cards'
+  // 首页文章列表三种布局：cards 卡片网格 / magazine 杂志期刊 / list 编号列表（默认 cards）
+  const homeStyle =
+    settings.home_style === 'list' || settings.home_style === 'magazine' ? settings.home_style : 'cards'
   const friends = useMemo(() => parseFriends(settings.friends), [settings.friends])
   const statDays = daysSince(settings.site_established)
 
@@ -1268,7 +1270,7 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
               </div>
 
               {homeStyle === 'cards' ? (
-                /* ---- 卡片网格：首篇通栏 LATEST，其余双列，悬停整卡反转 ---- */
+                /* ---- 布局一 · 卡片网格：首篇通栏 LATEST，其余双列，悬停整卡反转 ---- */
                 <div className="grid md:grid-cols-2 gap-4">
                   {filtered.map((a, i) => (
                     <button
@@ -1313,8 +1315,68 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
                     </button>
                   ))}
                 </div>
+              ) : homeStyle === 'magazine' ? (
+                /* ---- 布局二 · 杂志期刊：头条通栏 + 三栏报纸排（栏间细分隔线） ---- */
+                <div>
+                  {filtered.length > 0 && (
+                    <div className="border-t-[3px] border-b border-foreground">
+                      {filtered.slice(0, 1).map((a) => (
+                        <button
+                          key={a.id}
+                          onClick={() => openArticle(a.slug || a.id)}
+                          className="bw-invert group w-full text-left px-2 md:px-8 py-10 md:py-14 border-b-[3px] border-foreground hover:bg-muted/50 transition-colors"
+                        >
+                          <p className="bw-label flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                            <span className="border border-current px-2 py-0.5 tracking-[0.2em]">FEATURE</span>
+                            <span>{a.category || '未分类'}</span>
+                            <span className="opacity-60">{fmtDate(a.createdAt)}</span>
+                          </p>
+                          <h3 className="hover-line w-fit mt-5 text-3xl md:text-5xl font-black tracking-tight leading-[1.1]">
+                            {a.title}
+                          </h3>
+                          {a.summary && (
+                            <p className="mt-5 text-sm md:text-base leading-relaxed opacity-70 max-w-3xl line-clamp-3">
+                              {a.summary}
+                            </p>
+                          )}
+                          <p className="bw-label mt-6 flex items-center gap-1.5">
+                            继续阅读 <ArrowUpRight size={12} aria-hidden className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {filtered.length > 1 && (
+                    <div className="grid md:grid-cols-3 border-b border-foreground divide-y divide-input md:divide-y-0 md:divide-x md:divide-foreground">
+                      {filtered.slice(1).map((a, i) => (
+                        <button
+                          key={a.id}
+                          onClick={() => openArticle(a.slug || a.id)}
+                          className="bw-invert group text-left p-6 md:p-7 hover:bg-muted/50 transition-colors"
+                        >
+                          <p className="bw-label flex items-center gap-3">
+                            <span className="text-base font-black tabular-nums opacity-40">
+                              {String(i + 2).padStart(2, '0')}
+                            </span>
+                            <span className="truncate">{a.category || '未分类'}</span>
+                          </p>
+                          <h3 className="hover-line w-fit mt-3 text-lg font-bold tracking-tight leading-snug">
+                            {a.title}
+                          </h3>
+                          {a.summary && (
+                            <p className="mt-2.5 text-[13px] leading-relaxed opacity-70 line-clamp-3">{a.summary}</p>
+                          )}
+                          <p className="bw-label mt-4">
+                            {fmtDate(a.createdAt)}
+                            {a.tags ? ` · ${a.tags}` : ''}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               ) : (
-                /* ---- 编号列表模式：编辑部风 ---- */
+                /* ---- 布局三 · 编号列表：编辑部风 ---- */
                 <div className="border-t border-foreground">
                   {filtered.map((a, i) => (
                     <button
@@ -1555,25 +1617,35 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
       {/* 图片灯箱：正文图片点击全屏预览（全局事件委托） */}
       <Lightbox />
 
-      {/* ============ 页脚（照片墙页面不展示页脚） ============ */}
-      {view.type !== 'photos' && (
+      {/* ============ 页脚（精简单行版；照片墙 / 后台管理页不展示） ============ */}
+      {view.type !== 'photos' && view.type !== 'admin' && (
       <footer className="mt-auto border-t border-foreground bg-background">
-        <div className="max-w-6xl mx-auto px-6 py-10 grid md:grid-cols-2 gap-8">
-          <div>
-            <p className="text-lg font-black">{siteTitle}</p>
-            <p className="bw-label mt-1">{settings.site_subtitle || ''}</p>
-            {settings.author_name && (
-              <p className="mt-4 text-sm text-muted-foreground leading-relaxed max-w-sm">
-                {settings.author_bio
-                  ? `${settings.author_name} —— ${settings.author_bio}`
-                  : settings.author_name}
-              </p>
+        <div className="max-w-6xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+          {/* 左：版权行（后台可自定义，留空用默认） */}
+          <p className="bw-label shrink-0">
+            {settings.footer_copyright || `© ${new Date().getFullYear()} ${settings.author_name || siteTitle}`}
+          </p>
+          {/* 右：附加行（备案号等） + 社交链接（紧凑单行；展示预设沿用后台设置） */}
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            {footerLinks.map((l, i) =>
+              l.url ? (
+                <a
+                  key={i}
+                  href={l.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="bw-label opacity-60 hover:opacity-100 hover-line transition-opacity"
+                >
+                  {l.label}
+                </a>
+              ) : (
+                <span key={i} className="bw-label opacity-60">
+                  {l.label}
+                </span>
+              ),
             )}
-          </div>
-          <div className="md:text-right flex flex-col md:items-end gap-4">
-            {/* 社交链接：展示预设可选只图标 / 只文字 / 都显示；未填链接的条目不展示 */}
             {socials.length > 0 && (
-              <div className="flex md:justify-end gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5">
                 {socials.map((s) => (
                   <a
                     key={`${s.label}-${s.url}`}
@@ -1582,8 +1654,8 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
                     rel="noreferrer"
                     aria-label={s.label}
                     title={s.label}
-                    className={`bw-invert border border-foreground h-9 flex items-center justify-center text-sm font-mono ${
-                      socialDisplay === 'icon' ? 'w-9 shrink-0' : 'px-3 gap-2'
+                    className={`bw-invert border border-foreground h-8 flex items-center justify-center text-xs font-mono ${
+                      socialDisplay === 'icon' ? 'w-8 shrink-0' : 'px-2.5 gap-1.5'
                     }`}
                   >
                     {socialDisplay !== 'text' && <SocialIcon entry={s} />}
@@ -1591,56 +1663,6 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
                   </a>
                 ))}
               </div>
-            )}
-            <p className="bw-label">
-              {settings.footer_copyright || `© ${new Date().getFullYear()} ${settings.author_name || siteTitle}`}
-            </p>
-            {settings.footer_text && <p className="bw-label">{settings.footer_text}</p>}
-            {/* 页脚附加行：文本 + 可选 URL；有链接可跳转，无链接纯文本，整条留空隐藏 */}
-            {footerLinks.length > 0 && (
-              <div className="flex flex-col md:items-end gap-1">
-                {footerLinks.map((l, i) =>
-                  l.url ? (
-                    <a
-                      key={i}
-                      href={l.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="bw-label opacity-60 hover:opacity-100 hover-line w-fit transition-opacity"
-                    >
-                      {l.label}
-                    </a>
-                  ) : (
-                    <p key={i} className="bw-label opacity-60">
-                      {l.label}
-                    </p>
-                  ),
-                )}
-              </div>
-            )}
-            {/* 强力驱动标识：Go / Next.js 与文字同款底部线条 hover 动画，点击跳官方站（后台可隐藏） */}
-            {settings.footer_powered_enabled !== 'off' && (
-              <p className="bw-label mt-1">
-                由{' '}
-                <a
-                  href="https://go.dev"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover-line"
-                >
-                  Go
-                </a>{' '}
-                +{' '}
-                <a
-                  href="https://nextjs.org"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover-line"
-                >
-                  Next.js
-                </a>{' '}
-                强力驱动
-              </p>
             )}
           </div>
         </div>

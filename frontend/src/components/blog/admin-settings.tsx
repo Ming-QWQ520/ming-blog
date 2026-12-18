@@ -28,6 +28,7 @@ import {
   Megaphone,
   MousePointerClick,
   Music,
+  Newspaper,
   Pencil,
   Plus,
   QrCode,
@@ -441,8 +442,8 @@ const SECTION_FIELDS: Record<Exclude<SectionKey, 'account'>, readonly (typeof SI
   music: ['music_enabled', 'music_display', 'music_playlist_id', 'music_tracks'],
   // 照片墙由 PhotosCard 自管（photos_data 即时保存），无统一保存字段
   photos: [],
-  // 页脚保存时同时清空旧版 icp_number（值已迁移进 footer_links）
-  footer: ['friends', 'footer_text', 'footer_copyright', 'footer_links', 'footer_powered_enabled', 'icp_number'],
+  // 页脚为精简单行版：footer_text / footer_powered_enabled 不再渲染与提交（历史键值保留不消费）
+  footer: ['friends', 'footer_copyright', 'footer_links', 'icp_number'],
 }
 
 function readSite(settings: Record<string, string>): SiteState {
@@ -485,19 +486,19 @@ export const SECTIONS: {
   icon: typeof UserRound
   count?: number
 }[] = [
-  { key: 'account', label: '账号安全', en: 'ACCOUNT', icon: UserRound },
   { key: 'basic', label: '基础信息', en: 'BASIC', icon: CircleUserRound, count: 5 },
   { key: 'hero', label: '首页大图', en: 'HERO', icon: Images, count: 11 },
   { key: 'home', label: '首页布局', en: 'HOME', icon: LayoutGrid, count: 5 },
-  { key: 'article', label: '文章与评论', en: 'ARTICLE', icon: FileText, count: 5 },
   { key: 'about', label: '关于页', en: 'ABOUT', icon: Info, count: 11 },
   { key: 'notfound', label: '404 页面', en: 'NOT FOUND', icon: FileQuestion, count: 6 },
+  { key: 'article', label: '文章与评论', en: 'ARTICLE', icon: FileText, count: 5 },
+  { key: 'photos', label: '照片墙', en: 'PHOTOS', icon: Images, count: 2 },
   { key: 'features', label: '交互功能', en: 'FEATURES', icon: MousePointerClick, count: 5 },
   { key: 'fun', label: '彩蛋玩法', en: 'PLAYGROUND', icon: Gamepad2, count: 3 },
   { key: 'music', label: '音乐播放', en: 'MUSIC', icon: Music, count: 4 },
-  { key: 'photos', label: '照片墙', en: 'PHOTOS', icon: Images, count: 2 },
   { key: 'social', label: '社交链接', en: 'SOCIAL', icon: Link2 },
   { key: 'footer', label: '友链与页脚', en: 'FOOTER', icon: ExternalLink },
+  { key: 'account', label: '账号安全', en: 'ACCOUNT', icon: UserRound },
 ] as { key: SectionKey; label: string; en: string; icon: typeof UserRound; count?: number }[]
 
 // 分组卡片容器（后台 UI：图标块黑白反色强化对比，悬停边框点亮，标题层次更清晰）
@@ -2493,16 +2494,25 @@ export default function AdminSettings({
                   onChange={(v) => set('show_stats', v ? 'on' : 'off')}
                 />
                 <div>
-                  <label className="bw-label block mb-2">文章列表样式</label>
-                  <div className="flex gap-2">
+                  <label className="bw-label block mb-2">文章列表样式（三种首页布局）</label>
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => set('home_style', 'cards')}
                       className={`bw-invert border border-foreground px-4 py-2 text-sm font-mono flex items-center gap-2 ${
-                        site.home_style !== 'list' ? 'bg-foreground text-background' : ''
+                        site.home_style === 'cards' ? 'bg-foreground text-background' : ''
                       }`}
                     >
                       <LayoutGrid size={14} aria-hidden /> 卡片网格
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => set('home_style', 'magazine')}
+                      className={`bw-invert border border-foreground px-4 py-2 text-sm font-mono flex items-center gap-2 ${
+                        site.home_style === 'magazine' ? 'bg-foreground text-background' : ''
+                      }`}
+                    >
+                      <Newspaper size={14} aria-hidden /> 杂志期刊
                     </button>
                     <button
                       type="button"
@@ -2514,6 +2524,9 @@ export default function AdminSettings({
                       <ListOrdered size={14} aria-hidden /> 编号列表
                     </button>
                   </div>
+                  <p className="bw-label mt-2 normal-case">
+                    卡片网格：首篇通栏 + 双列卡片；杂志期刊：头条通栏 + 三栏报纸排；编号列表：编辑部风编号行
+                  </p>
                 </div>
                 <div>
                   <label className="bw-label block mb-1.5">友链区标题</label>
@@ -3301,10 +3314,6 @@ export default function AdminSettings({
                   </div>
                 </div>
                 <div>
-                  <label className="bw-label block mb-1.5">页脚自定义文案</label>
-                  <input className={inputCls} value={site.footer_text} onChange={(e) => set('footer_text', e.target.value)} />
-                </div>
-                <div>
                   <label className="bw-label block mb-1.5">页脚版权行（留空使用默认）</label>
                   <input
                     className={inputCls}
@@ -3312,6 +3321,9 @@ export default function AdminSettings({
                     onChange={(e) => set('footer_copyright', e.target.value)}
                     placeholder={`© ${new Date().getFullYear()} ${site.author_name || 'Ming'}`}
                   />
+                  <p className="bw-label mt-2 normal-case">
+                    页脚已精简为单行：左侧版权行 + 右侧附加行与社交链接（社交图标在「社交链接」页配置）
+                  </p>
                 </div>
                 <div>
                   <label className="bw-label flex items-center justify-between mb-2">
@@ -3370,12 +3382,6 @@ export default function AdminSettings({
                     <p className="bw-label normal-case">旧版「备案号」单值字段已自动迁入此处；保存本组后会清空旧字段</p>
                   </div>
                 </div>
-                <Toggle
-                  label="「强力驱动」标识"
-                  desc="页脚底部显示「由 Go + Nuxt3 强力驱动」，Go 与 Nuxt3 带官方链接，默认显示"
-                  value={site.footer_powered_enabled !== 'off'}
-                  onChange={(v) => set('footer_powered_enabled', v ? 'on' : 'off')}
-                />
               </div>
             </Card>
           )}
