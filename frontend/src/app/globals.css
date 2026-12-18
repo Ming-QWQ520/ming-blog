@@ -598,38 +598,38 @@ html.dark .hero-img {
   margin: 2.5em 0;
 }
 
-/* ============ 两态导航栏：顶部通栏黑玻璃 ⇄ 滚动形变灵动岛 ============
-   顶部态：全宽黑玻璃通栏（大图从磨砂后透出），高 64px；
-   岛态：外壳上衬 8px，导航收成 min(860px, 100%-24px) 的胶囊，总高恒 64px 不跳版 */
+/* ============ 顶部导航栏（借鉴 focalors.ltd）：常驻通栏液态玻璃 ============
+   透明磨砂让大图从导航后透出；滚动仅轻微收窄（64→52px）并浮现底描边，
+   不再形变为灵动岛；顶部高 64px 与 hero 的 -mt-16 上浮量对齐 */
 .nav-shell {
   position: sticky;
   top: 0;
   z-index: 50;
-  pointer-events: none;
-  transition: padding 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .site-nav {
-  pointer-events: auto;
   position: relative;
   color: var(--foreground);
-  background: color-mix(in srgb, var(--background) 72%, transparent);
+  background: color-mix(in srgb, var(--background) 62%, transparent);
   backdrop-filter: blur(18px) saturate(1.5);
   -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 8%, transparent);
   height: 64px;
   width: 100%;
-  margin: 0 auto; /* 两态均保持水平居中：岛态⇄通栏宽度过渡时对称展开，不向左跳变 */
   transition:
-    height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-    width 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-    border-radius 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-    background 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    height 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    background 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 @supports not (backdrop-filter: blur(1px)) {
   .site-nav {
     background: color-mix(in srgb, var(--background) 94%, transparent);
   }
+}
+/* 滚动态：高度收窄 + 背景加深 + 描边浮现（focalors 70→50px 同款轻微反馈，无胶囊形变） */
+.site-nav--scrolled {
+  height: 52px;
+  background: color-mix(in srgb, var(--background) 86%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--foreground) 14%, transparent);
 }
 .site-nav-inner {
   height: 100%;
@@ -639,7 +639,6 @@ html.dark .hero-img {
   justify-content: space-between;
   gap: 16px;
   padding: 0 1.5rem;
-  transition: padding 0.35s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
 }
 /* 主导航链接组：绝对居中（首页/归档/照片墙/关于始终居中于导航栏） */
@@ -730,37 +729,14 @@ html.dark .hero-img {
   background: color-mix(in srgb, var(--foreground) 10%, transparent);
   border-color: color-mix(in srgb, var(--foreground) 55%, transparent);
 }
-/* 岛态：胶囊化 + 居中收窄；播放中（--music）加宽容纳「音乐灵动岛」胶囊 */
-.nav-shell--island {
-  padding: 8px 12px 0;
-}
-.site-nav--island {
-  height: 56px;
-  width: min(640px, calc(100% - 24px));
-  margin: 0 auto;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--background) 80%, transparent);
-  border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
-}
-.site-nav--island.site-nav--music {
-  width: min(760px, calc(100% - 24px));
-}
-.site-nav--island .site-nav-inner {
-  padding: 0 0.9rem;
-}
-/* 岛态收紧左区：副标题隐藏，链接保留 */
-.site-nav--island .nav-sub {
-  display: none;
-}
-
-/* 右区音乐灵动岛胶囊包裹器 */
+/* 右区音乐胶囊包裹器 */
 .nav-zone-music {
   display: flex;
   align-items: center;
 }
 
-/* ============ 导航音乐：搜索左侧「音乐灵动岛」胶囊 ============
-   暂停/播放同构（播放中追加均衡条）；尺寸自适应通栏/岛态；点击浮出信息面板 */
+/* ============ 导航音乐：搜索左侧音乐胶囊 ============
+   暂停/播放同构（播放中追加均衡条）；点击浮出信息面板 */
 .nav-music-wrap {
   position: relative;
   display: flex;
@@ -775,7 +751,7 @@ html.dark .hero-img {
   width: 2px;
 }
 
-/* ============ 音乐灵动岛胶囊：音符图标 + 曲名（自适应） ============ */
+/* ============ 音乐胶囊：封面图标 + 曲名（常驻通栏导航内） ============ */
 .island-music-capsule {
   display: flex;
   align-items: center;
@@ -796,18 +772,13 @@ html.dark .hero-img {
   flex-shrink: 0;
   opacity: 0.75;
 }
-/* 灵动岛胶囊歌曲封面：小方形封面（代替音符符号），圆角贴合胶囊 */
+/* 音乐胶囊歌曲封面：小方形封面（代替音符符号），圆角贴合胶囊 */
 .capsule-cover {
   flex-shrink: 0;
   width: 16px;
   height: 16px;
   object-fit: cover;
   border-radius: 4px;
-}
-.site-nav--island .capsule-cover {
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
 }
 @keyframes capsule-in {
   from {
@@ -833,14 +804,6 @@ html.dark .hero-img {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* 岛态：胶囊随岛收窄（自适应岛内可用空间） */
-.site-nav--island .capsule-name {
-  max-width: 92px;
-}
-.site-nav--island .island-music-capsule {
-  padding: 3px 10px;
-  gap: 6px;
 }
 
 /* 碟片符号（独立悬浮音乐组件）：播放中旋转，暂停静止 */
@@ -2117,14 +2080,20 @@ html.dark .hero-img {
   }
 }
 
-/* 移动端：隐藏文字链接 / 分隔线与副标题；胶囊只留音符图标（自适应收窄） */
+/* 移动端：隐藏副标题；链接组收紧保持居中常显；胶囊只留封面图标（自适应收窄） */
 @media (max-width: 640px) {
   .nav-sub {
     display: none;
   }
-  .site-nav--island .nav-links,
-  .site-nav--island .nav-zone-sep {
-    display: none;
+  .nav-links {
+    gap: 2px;
+    font-size: 12px;
+  }
+  .nav-link {
+    padding: 3px 8px;
+  }
+  .site-nav--scrolled {
+    height: 48px;
   }
   .island-music-capsule .capsule-main {
     display: none;
@@ -2132,9 +2101,6 @@ html.dark .hero-img {
   .island-music-capsule {
     padding: 4px 9px;
     gap: 5px;
-  }
-  .site-nav--island.site-nav--music {
-    width: min(560px, calc(100% - 24px));
   }
   .nav-music-pop {
     right: -8px;

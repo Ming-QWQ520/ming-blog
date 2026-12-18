@@ -285,7 +285,7 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
   const [notFound, setNotFound] = useState(false)
   const [progress, setProgress] = useState(0)
   const [showTop, setShowTop] = useState(false)
-  // 导航栏两态形变：顶部通栏黑玻璃 ⇄ 滚动后灵动岛（阈值 40px，与阅读进度/回顶共用滚动监听）
+  // 导航栏滚动态（借鉴 focalors.ltd）：滚动后轻微收窄+底描边浮现，无灵动岛形变（与阅读进度/回顶共用滚动监听）
   const [navScrolled, setNavScrolled] = useState(false)
   const [quoteIdx, setQuoteIdx] = useState<number | null>(null)
   const [themePref, setThemePrefState] = useState<ThemePref>('system')
@@ -299,7 +299,7 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
       const max = document.documentElement.scrollHeight - window.innerHeight
       setProgress(max > 0 ? Math.min(100, (y / max) * 100) : 0)
       setShowTop(y > 300)
-      setNavScrolled(y > 40)
+      setNavScrolled(y > 24)
     }
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
@@ -584,7 +584,7 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
   const wantPlayRef = useRef(false)
   const failStreakRef = useRef(0)
 
-  // 展示位置：nav 导航栏/灵动岛内 / standalone 独立悬浮球 / both 两者（默认 both）
+  // 展示位置：nav 导航栏内 / standalone 独立悬浮球 / both 两者（默认 both）
   const musicDisplay =
     settings.music_display === 'nav' || settings.music_display === 'standalone'
       ? settings.music_display
@@ -798,7 +798,7 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
     }
   }, [])
 
-  // ============ 导航音乐：搜索键左侧「音乐灵动岛」胶囊（自适应通栏/岛态尺寸，无方形样式） ============
+  // ============ 导航音乐：搜索键左侧音乐胶囊（常驻通栏导航内，无方形样式） ============
   // - 暂停/播放均为胶囊：歌曲封面 + 曲名（无封面仅曲名），播放中追加均衡条；点击浮出信息面板（封面/进度/控制）
   const renderMusicButton = () => {
     if (!currentTrack) return null
@@ -889,7 +889,7 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
 
     return (
       <div ref={musicWrapRef} className="nav-music-wrap shrink-0">
-        {/* 音乐灵动岛胶囊：暂停/播放同构（播放中带均衡条），尺寸自适应通栏与岛态 */}
+        {/* 音乐胶囊：暂停/播放同构（播放中带均衡条） */}
         <button
           onClick={() => setMusicPopOpen((v) => !v)}
           className="island-music-capsule"
@@ -898,7 +898,7 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
           aria-label={`音乐：${currentTrack.name} — ${currentTrack.artist}`}
           title={`${currentTrack.name} — ${currentTrack.artist}`}
         >
-          {/* 灵动岛胶囊：歌曲封面代替音符符号（无封面则仅剩曲名与均衡条） */}
+          {/* 音乐胶囊：歌曲封面代替音符符号（无封面则仅剩曲名与均衡条） */}
           {currentTrack.cover ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={currentTrack.cover} alt="" className="capsule-cover" draggable={false} />
@@ -958,16 +958,10 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
         </button>
       )}
 
-      {/* ============ 两态导航栏：顶部通栏黑玻璃（大图从磨砂后透出）⇄ 滚动形变灵动岛
-          左站名+页面跳转 / 右音乐灵动岛胶囊+搜索+模式切换；形变动画见 globals.css ============ */}
-      <header className={`nav-shell ${navScrolled ? 'nav-shell--island' : ''}`}>
-        <div
-          className={`site-nav ${
-            navScrolled
-              ? `site-nav--island${showNavMusic && musicPlaying ? ' site-nav--music' : ''}`
-              : ''
-          }`}
-        >
+      {/* ============ 顶部导航栏（借鉴 focalors.ltd）：常驻通栏液态玻璃，大图从磨砂后透出
+          滚动仅轻微收窄+底描边浮现，无灵动岛形变；左站名+居中页面跳转 / 右音乐胶囊+搜索+模式切换 ============ */}
+      <header className="nav-shell">
+        <div className={`site-nav ${navScrolled ? 'site-nav--scrolled' : ''}`}>
           <div className="site-nav-inner">
             {/* 左：站点名 + 页面跳转（文字链接排版，当前页下划线常亮） */}
             <div className="nav-zone-left">
@@ -1010,7 +1004,7 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
                 )}
               </nav>
             </div>
-            {/* 右：音乐灵动岛胶囊（搜索左侧） + 搜索 + 模式切换 */}
+            {/* 右：音乐胶囊（搜索左侧） + 搜索 + 模式切换 */}
             <div className="nav-zone-right">
               {showNavMusic && (
                 <div className="nav-zone-music" aria-live="polite">

@@ -197,23 +197,22 @@ location /        { proxy_pass http://ming_frontend; ... }  # 其余全部走 Ne
 - **本地开发**：`frontend` 设置 `DEV_API_PROXY=http://127.0.0.1:8080` 后，Next 内置 rewrite 把 `/api/*` 转发给 Go（afterFiles 优先级高于 `[[...slug]]` 兜底路由），与生产 Nginx 行为一致，前端代码零改动。
 - **Webhook 路径说明**：刻意置于 `/webhooks/revalidate` 而非 `/api/` 下，避免被「/api/* → Go」的全量转发吞掉（开发代理与生产反代行为一致，零特判）。
 
-### 4.2 音乐功能（硬性约束：无自建代理）
+### 4.2 音乐功能（播放逻辑后端化：Cookie 只存服务端）
 
 ```text
-后台导入歌单（浏览器直连 musicapi.mingqwq.top 拉取曲目）
-        │  PUT /api/music/config（Go 规范化 Cookie 后落库 music_config 表）
-        ▼
-前台播放器 GET /api/music/config（拿到 Cookie + 曲目列表）
+后台导入歌单 / 扫码登录（Go 服务端携 Cookie 调 musicapi.mingqwq.top，规范化后落库 music_config 表）
         │
-        ├─ fetchLyric(id, cookie)      → musicapi.mingqwq.top/lyric/new（浏览器直连，yrc 逐字优先）
-        ├─ resolveSongUrl(id, cookie)  → musicapi.mingqwq.top/song/url/v1（双端点并发抢答，8 分钟内存缓存）
-        └─ <audio src={直链}>          → 第三方音频直链（失败回退网易外链 outer URL）
+前台播放器 GET /api/music/config（仅曲目渲染数据 + 登录态标记，无 Cookie）
+        │
+        ├─ GET /api/music/lyric → Go 代理 /lyric/new（yrc 逐字优先；无逐字回退逐行，禁止代码绘制）
+        ├─ GET /api/music/song  → Go 代理 /song/url/v1（双端点并发抢答，8 分钟内存缓存）
+        └─ <audio src={直链}>   → 直链带时效签名、不含 Cookie（失败回退网易外链 outer URL）
 ```
 
-Go 端**不实现**音乐流代理、音频解析、Range 请求处理（对照旧实现删除 `/api/music/stream|lyric|qr|cookie-status` 四个代理路由）；只存储与管理网易云 Cookie、歌单 ID、曲目数据。
+Go 端 `music_proxy.go` 承担全部第三方调用（曲目 / 直链 / 歌词 / 登录态 / 用户歌单 / 搜索 / 扫码三步），
+网易云 Cookie 只在该层与 `music_config` 表中出现，任何 API 响应与前端代码均不含 Cookie。
 
-> 安全提示：因「无自建代理」约束，网易云 Cookie 会经公开接口 `/api/music/config` 提供给前端（VIP 播放依赖 MUSIC_U）。
-> 建议使用**专用小号**授权，不要使用主力账号。
+> 安全说明：播放逻辑后端化后，网易云 Cookie 全程留在服务端；前端仅消费同域 `/api/music/*` 的渲染数据（`connect-src 'self'`）。
 
 ### 4.3 Docker Compose（deploy/docker-compose.yml）
 

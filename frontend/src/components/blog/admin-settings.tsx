@@ -2834,7 +2834,7 @@ export default function AdminSettings({
                     ))}
                   </div>
                   <p className="font-mono text-xs text-muted-foreground mt-2 leading-relaxed">
-                    导航栏/灵动岛：右区搜索键左侧「音乐灵动岛」胶囊（播放中带均衡条，尺寸自适应通栏与岛态），点击浮出信息面板；独立悬浮球：左下角悬浮球，碟片符号播放中旋转，hover 浮现歌曲信息卡，点击展开播放卡（封面 + 歌词逐字擦除）。
+                    导航栏：右区搜索键左侧音乐胶囊（播放中带均衡条，常驻通栏导航内），点击浮出信息面板；独立悬浮球：左下角悬浮球，碟片符号播放中旋转，hover 浮现歌曲信息卡，点击展开播放卡（封面 + 歌词逐字擦除）。
                   </p>
                 </div>
 
