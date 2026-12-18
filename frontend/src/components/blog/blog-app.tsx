@@ -1555,7 +1555,8 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
       {/* 图片灯箱：正文图片点击全屏预览（全局事件委托） */}
       <Lightbox />
 
-      {/* ============ 页脚 ============ */}
+      {/* ============ 页脚（照片墙页面不展示页脚） ============ */}
+      {view.type !== 'photos' && (
       <footer className="mt-auto border-t border-foreground bg-background">
         <div className="max-w-6xl mx-auto px-6 py-10 grid md:grid-cols-2 gap-8">
           <div>
@@ -1644,6 +1645,7 @@ export default function BlogApp({ initialView }: { initialView: ClientView }) {
           </div>
         </div>
       </footer>
+      )}
     </div>
   )
 }
