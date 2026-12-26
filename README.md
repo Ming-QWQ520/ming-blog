@@ -9,6 +9,9 @@
 > 文章 / 归档 / 照片墙 / 关于 / 评论（GitHub OAuth）/ 站内搜索 / 后台管理 / 网易云音乐播放器（扫码登录 + VIP 播放 + 逐字歌词）一站式内置。
 > 站点名、副标题、导航、公告、大图、页脚……所有展示内容均由后台设置驱动，无需改代码。
 
+
+**Ming·Zhi** — a monochrome, minimal personal blog: Next.js 16 front end + Go 1.27 API + SQLite + local Markdown. A photo wall, a NetEase Cloud Music player with word-by-word lyrics and GitHub-OAuth comments are built in; every visible string is driven from the admin panel.
+
 ## 功能特性
 
 - **前台**：常驻通栏玻璃导航（借鉴 focalors.ltd：滚动仅轻微收窄 + 底描边浮现，无灵动岛形变）、首页大图（滚动视差动效）与公告、每日一言（数据源 [hitokoto.cn](https://hitokoto.cn/)，服务端同域代理 + 当日缓存 + 本地语录库回退）、文章正文（Markdown 渲染 + 目录 + 逐字代码高亮）、按年份归档（分页）、照片墙（四视图：时间轴 / 瀑布流 / 摄影墙 / 散落拍立得，展示层照搬 yysuni.com/pictures 源码）、关于页（内置 75+ 编程语言官方图标自动匹配）、全站搜索（命中标题/摘要/标签/正文）、RSS 订阅、点赞、随机跳转一篇、自定义右键菜单
